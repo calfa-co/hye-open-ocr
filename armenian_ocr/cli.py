@@ -242,6 +242,15 @@ def main(argv=None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
+    # On Windows, a redirected stdout uses the legacy code page (cp1252) in
+    # strict mode, so print()ing an Armenian file name would crash the run
+    # after the OCR is done. Escape what it cannot encode instead, as stderr
+    # (hence logging) already does.
+    try:
+        sys.stdout.reconfigure(errors="backslashreplace")
+    except (AttributeError, ValueError):
+        pass
+
     # PaddlePaddle prints a UserWarning about ccache being absent the first
     # time it is imported; it is harmless here (we ship prebuilt wheels, no
     # source recompilation), so silence just that one message.
@@ -318,7 +327,7 @@ def main(argv=None) -> int:
         ):
             print(
                 f"downloading paddle model paddle-calfa-{model} "
-                "(github.com/calfa-co/hye-paddle)… (one-time, cached)"
+                "(github.com/calfa-co/hye-paddle)... (one-time, cached)"
             )
         try:
             recognizer = PaddleRecognizer(
@@ -335,7 +344,7 @@ def main(argv=None) -> int:
             if not models.tessdata_cached():
                 print(
                     "downloading tesseract model hye-calfa-n "
-                    "(github.com/calfa-co/hye-tesseract)… (one-time, cached)"
+                    "(github.com/calfa-co/hye-tesseract)... (one-time, cached)"
                 )
             tessdata_dir = models.get_tessdata_dir()
         recognizer = TesseractRecognizer(
@@ -367,7 +376,7 @@ def main(argv=None) -> int:
         from armenian_ocr.layout_yolo import YoloLayoutEngine
 
         if args.yolo_weights is None and not models.yolo_weights_cached():
-            print("downloading DocLayout-YOLO weights… (one-time, cached)")
+            print("downloading DocLayout-YOLO weights... (one-time, cached)")
         engine = YoloLayoutEngine(
             weights=args.yolo_weights,
             device=args.device,
@@ -395,7 +404,7 @@ def main(argv=None) -> int:
         page_iter = _progress(page_iter, total=total_pages)
     for index, (image, page_dpi) in enumerate(page_iter):
         if args.verbose:
-            print(f"page {index + 1}…")
+            print(f"page {index + 1}...")
         pages.append(pipeline.process_image(image, dpi=page_dpi))
         if keep_images:
             images.append(image)

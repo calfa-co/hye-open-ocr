@@ -47,6 +47,16 @@ ENV_REC_NAME = "ARMENIAN_OCR_PADDLE_REC_NAME"
 ENV_ALLOW_STOCK = "ARMENIAN_OCR_PADDLE_ALLOW_STOCK"
 ENV_STOCK_REC_NAME = "ARMENIAN_OCR_PADDLE_STOCK_REC"
 
+# oneDNN (MKL-DNN) is Paddle's x86 CPU accelerator, on by default in
+# PaddleOCR. On x86 CPUs its executor rejects the PP-OCRv6 text-detection
+# graph ("ConvertPirAttribute2RuntimeAttribute not support
+# [pir::ArrayAttribute<pir::DoubleAttribute>]", seen on Windows with the
+# current paddlepaddle), so every region failed and the page came out empty.
+# Apple Silicon has no oneDNN, which is why macOS was never affected (and
+# PaddleX already turns it off for PP-DocLayoutV3). Off by default; set
+# ARMENIAN_OCR_PADDLE_MKLDNN=1 to opt back in on a Paddle build where it works.
+ENV_MKLDNN = "ARMENIAN_OCR_PADDLE_MKLDNN"
+
 # Text-detection (`det`) tuning — controls how tight the per-line boxes are.
 # The lines the `det` model finds inside each region crop were coarse/merged
 # on degraded scans at PaddleOCR defaults (unclip_ratio=2.0 fattens boxes;
@@ -115,6 +125,13 @@ def _env_number(name: str, default, cast):
         return default
 
 
+def _env_flag(name: str, default: bool) -> bool:
+    raw = os.environ.get(name, "").strip().lower()
+    if not raw:
+        return default
+    return raw in ("1", "true", "yes", "on")
+
+
 def _first_nonempty(*candidates):
     """First candidate that is present and non-empty, else ``[]``.
 
@@ -175,6 +192,7 @@ class PaddleRecognizer:
         det_limit_side_len: Optional[int] = DEFAULT_DET_LIMIT,
         det_box_thresh: Optional[float] = None,
         model: str = "tiny",
+        enable_mkldnn: Optional[bool] = None,
     ):
         rec_model_dir = rec_model_dir or os.environ.get(ENV_REC_DIR)
         det_model_dir = det_model_dir or os.environ.get(ENV_DET_DIR)
@@ -215,6 +233,11 @@ class PaddleRecognizer:
         self.det_model_dir = str(det_model_dir) if det_model_dir else None
         self.block_pad = block_pad
         self.rec_score_thresh = rec_score_thresh
+        self.enable_mkldnn = (
+            _env_flag(ENV_MKLDNN, False)
+            if enable_mkldnn is None
+            else bool(enable_mkldnn)
+        )
 
         # PaddleOCR.predict() runs text DETECTION (finds the lines) then
         # RECOGNITION on each line crop, so the (line-level) rec model always
@@ -223,6 +246,7 @@ class PaddleRecognizer:
             use_doc_orientation_classify=False,
             use_doc_unwarping=False,
             use_textline_orientation=use_textline_orientation,
+            enable_mkldnn=self.enable_mkldnn,  # see ENV_MKLDNN
         )
         if have_custom:
             # the custom Armenian rec carries its own dictionary
@@ -334,20 +358,26 @@ class PaddleRecognizer:
         self, image: np.ndarray, regions: Sequence[Region]
     ) -> List[Paragraph]:
         paragraphs: List[Paragraph] = []
+        failures = 0
         for region in regions:
             crop, ox, oy = self._crop(image, region.box, self.block_pad)
             lines: List[Line] = []
             if crop is not None:
                 try:
                     raw = self._ocr.predict(crop)
-                except Exception:
+                except Exception as error:
                     # keep going (the region just yields no lines), but never
                     # hide why: a backend failure here otherwise looks like
-                    # "0 lines detected".
-                    logger.warning(
-                        "PaddleOCR predict failed on region %s",
+                    # "0 lines detected". Full traceback once, then one line
+                    # per region at debug level (it is usually the same
+                    # error on every region), and a summary below.
+                    failures += 1
+                    logger.log(
+                        logging.WARNING if failures == 1 else logging.DEBUG,
+                        "PaddleOCR predict failed on region %s: %s",
                         region.box,
-                        exc_info=True,
+                        error,
+                        exc_info=failures == 1,
                     )
                     raw = None
                 for data in iter_paddle_results(raw):
@@ -374,5 +404,17 @@ class PaddleRecognizer:
                     label=region.label,
                     poly=region.poly,
                 )
+            )
+        if failures:
+            logger.warning(
+                "PaddleOCR failed on %d/%d regions; their text is missing%s",
+                failures,
+                len(regions),
+                (
+                    f" (oneDNN is enabled, see {ENV_MKLDNN}; turn it off if "
+                    "the error mentions onednn)"
+                    if self.enable_mkldnn
+                    else ""
+                ),
             )
         return paragraphs

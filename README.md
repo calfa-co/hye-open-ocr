@@ -100,6 +100,10 @@ you need:
   `--recognizer paddle-small` (`paddle-calfa-small`) and `--layout paddle`
   (PP-DocLayoutV3). Installs `paddleocr` + `paddlepaddle`
   (CPU wheel; GPU users install `paddlepaddle-gpu` instead).
+  Paddle's oneDNN CPU acceleration is off by default: on x86 CPUs it makes
+  the PP-OCRv6 text detection fail on every region (empty output). Set
+  `ARMENIAN_OCR_PADDLE_MKLDNN=1` to opt back in on a Paddle build where it
+  works.
 - **`app`**, the optional web app (FastAPI + uvicorn).
 
 ## Command-line interface
