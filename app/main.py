@@ -76,6 +76,20 @@ def _parse_psm(raw: str):
     return psm if psm in (3, 4, 6) else None
 
 
+def _parse_paddle_lines(raw: str):
+    """Optional Paddle line-detection resolution: a preset name ("standard",
+    "newspaper", "fine", "max") or pixels; anything invalid -> default."""
+    raw = (raw or "").strip()
+    if not raw:
+        return None
+    from armenian_ocr.recognition.paddle import resolve_line_resolution
+
+    try:
+        return resolve_line_resolution(raw)
+    except ValueError:
+        return None
+
+
 def _parse_reading_order(raw: str, layout):
     """Optional reading-order override. `native` only applies to the paddle
     layout; anything else falls back to the X-Y cut (returns None → service
@@ -140,6 +154,7 @@ async def create_job(
     conf: str = Form(default=""),
     reading_order: str = Form(default=""),
     region_psm: str = Form(default=""),
+    paddle_lines: str = Form(default=""),
 ):
     store.cleanup_expired()
 
@@ -149,6 +164,7 @@ async def create_job(
     conf_val = _parse_conf(conf)
     order_val = _parse_reading_order(reading_order, layout)
     psm_val = _parse_psm(region_psm)
+    lines_val = _parse_paddle_lines(paddle_lines)
 
     # OCR needs a working recognizer; compare mode runs no recognition.
     if (
@@ -232,6 +248,7 @@ async def create_job(
         conf=conf_val,
         reading_order=order_val,
         region_psm=psm_val,
+        paddle_lines=lines_val,
     )
     store.executor.submit(ocr_service.run_job, job)
     logger.info(

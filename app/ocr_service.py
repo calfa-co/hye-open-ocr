@@ -43,7 +43,10 @@ COMPARE_PREVIEW_CONF = 0.05
 #  _pipelines   (layout, reading_order, recognizer) -> OcrPipeline
 #  _layout_engines (layout, reading_order)          -> LayoutEngine
 #  _detectors   layout                               -> detector (.detect())
+#  _paddle_recognizers  recognizer name              -> PaddleRecognizer
+#    (one loaded model per name; other line resolutions are cheap variants)
 _pipelines: dict = {}
+_paddle_recognizers: dict = {}
 _layout_engines: dict = {}
 _detectors: dict = {}
 _lock = threading.Lock()
@@ -127,13 +130,18 @@ def _get_detector(layout: str):
     return detector
 
 
-def _build_recognizer(name: str, region_psm=None):
+def _build_recognizer(name: str, region_psm=None, paddle_lines=None):
     if name in ("paddle-tiny", "paddle-small"):
         # raises RuntimeError with a clear message when unavailable
         from armenian_ocr.recognition.paddle import PaddleRecognizer
 
-        model = "small" if name == "paddle-small" else "tiny"
-        return PaddleRecognizer(block_pad=8, model=model)
+        base = _paddle_recognizers.get(name)
+        if base is None:
+            model = "small" if name == "paddle-small" else "tiny"
+            base = PaddleRecognizer(block_pad=8, model=model)
+            _paddle_recognizers[name] = base
+        # another line-detection resolution shares the loaded models
+        return base.with_line_resolution(paddle_lines) if paddle_lines else base
 
     from armenian_ocr import models
     from armenian_ocr.recognition.tesseract import TesseractRecognizer
@@ -153,14 +161,16 @@ def get_pipeline(
     conf=None,
     region_psm=None,
     reading_order=None,
+    paddle_lines=None,
 ):
     """Return (and cache) the pipeline for ``(layout, recognizer)``.
 
     ``conf`` overrides the layout detector's confidence threshold,
     ``reading_order`` the reading-order strategy (``xycut``/``native``; the
-    latter paddle-only), and ``region_psm`` the Tesseract block segmentation
-    mode; all are folded into the cache key so a tuned run does not clobber the
-    default pipeline.
+    latter paddle-only), ``region_psm`` the Tesseract block segmentation
+    mode and ``paddle_lines`` the Paddle line-detection resolution (px); all
+    are folded into the cache key so a tuned run does not clobber the default
+    pipeline.
 
     Building a Paddle recognizer or the Paddle layout engine may raise
     ``RuntimeError`` when unavailable; the job worker surfaces that as a job
@@ -172,7 +182,10 @@ def get_pipeline(
     # psm only affects the Tesseract recognizer
     if recognizer != "tesseract":
         region_psm = None
-    key = (layout, reading_order, recognizer, conf, region_psm)
+    # the line resolution only affects the Paddle recognizers
+    if recognizer not in ("paddle-tiny", "paddle-small"):
+        paddle_lines = None
+    key = (layout, reading_order, recognizer, conf, region_psm, paddle_lines)
     with _lock:
         pipeline = _pipelines.get(key)
         if pipeline is None:
@@ -181,16 +194,19 @@ def get_pipeline(
             engine = _get_layout_engine(layout, reading_order, conf)
             pipeline = OcrPipeline(
                 layout_engine=engine,
-                recognizer=_build_recognizer(recognizer, region_psm),
+                recognizer=_build_recognizer(
+                    recognizer, region_psm, paddle_lines
+                ),
             )
             _pipelines[key] = pipeline
             if recognizer == DEFAULT_RECOGNIZER and layout == DEFAULT_LAYOUT:
                 models_loaded.set()
             logger.info(
-                "pipeline ready: layout=%s order=%s recognizer=%s",
+                "pipeline ready: layout=%s order=%s recognizer=%s%s",
                 layout,
                 reading_order,
                 recognizer,
+                f" lines={paddle_lines}" if paddle_lines else "",
             )
         return pipeline
 
@@ -360,9 +376,15 @@ def run_job(job: Job) -> None:
         conf = getattr(job, "conf", None)
         region_psm = getattr(job, "region_psm", None)
         reading_order = getattr(job, "reading_order", None)
+        paddle_lines = getattr(job, "paddle_lines", None)
         try:
             pipeline = get_pipeline(
-                recognizer, layout, conf, region_psm, reading_order
+                recognizer,
+                layout,
+                conf,
+                region_psm,
+                reading_order,
+                paddle_lines=paddle_lines,
             )
         except RuntimeError as error:
             # e.g. Paddle selected but no trained model / no backend

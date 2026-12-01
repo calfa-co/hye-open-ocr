@@ -63,8 +63,11 @@ def test_app_normalize_recognizer(raw, expected):
     "name, model", [("paddle-tiny", "tiny"), ("paddle-small", "small")]
 )
 def test_app_builds_paddle_model(name, model):
-    with mock.patch(
-        "armenian_ocr.recognition.paddle.PaddleRecognizer"
-    ) as recognizer:
+    with (
+        mock.patch(
+            "armenian_ocr.recognition.paddle.PaddleRecognizer"
+        ) as recognizer,
+        mock.patch.dict(ocr_service._paddle_recognizers, clear=True),
+    ):
         ocr_service._build_recognizer(name)
     assert recognizer.call_args.kwargs["model"] == model

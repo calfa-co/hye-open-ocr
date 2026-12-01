@@ -60,15 +60,17 @@ def test_native_reading_order_rejected_with_none(tmp_path, capsys):
     assert "--reading-order native" in capsys.readouterr().err
 
 
-def _fake_paddleocr(capture):
+def _fake_paddleocr(capture, calls=None):
     module = types.ModuleType("paddleocr")
 
     class PaddleOCR:
         def __init__(self, **kwargs):
             pass
 
-        def predict(self, crop):
+        def predict(self, crop, **kwargs):
             capture.append(crop.shape)
+            if calls is not None:
+                calls.append(kwargs)
             return [
                 {
                     "rec_texts": ["Բարև"],

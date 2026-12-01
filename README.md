@@ -56,7 +56,9 @@ whole page and finds the lines itself (PaddleOCR text detection for `paddle-tiny
 Useful when a generic layout detector misses or fragments text (e.g.
 manuscripts); note that everything on the image is read (margins, facing
 page) and that, with Paddle, lines come out top to bottom, so columns are
-interleaved.
+interleaved. On large pages with small text, such as newspapers, add
+`--paddle-lines newspaper` (see below): by default the whole page is shrunk
+to 1600 px to find the lines, and small lines get lost or merged.
 
 ## Models
 
@@ -122,6 +124,16 @@ Useful options:
 - `--recognizer {tesseract,paddle-tiny,paddle-small}`, recognition model
   (default: `tesseract`). `paddle` is still accepted as an alias of
   `paddle-tiny`.
+- `--paddle-lines {standard,newspaper,fine,max}` (or a number of pixels),
+  Paddle line detection: the resolution at which the page, or each region, is
+  searched for text lines (default `standard`, 1600 px). **For newspapers and
+  other large pages with small text, use `newspaper`** (2400 px), above all
+  with `--layout none`, where the whole page goes to the line detector: it
+  finds the lines that `standard` misses or merges, for about twice the
+  detection time. `fine` (3200 px) and `max` (4000 px) go further, slower
+  still. Layout regions are usually small enough to be read at full
+  resolution whatever the setting. The web app offers the same choice
+  (*Line detection*) in the Paddle cards.
 - `--reading-order {xycut,native}`, reading-order strategy (`native` is
   PP-DocLayoutV3's own order and applies to `--layout paddle` only).
 - `-f, --formats txt,json,alto,pdf`, output formats (default: `txt,json`).

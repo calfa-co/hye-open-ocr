@@ -26,6 +26,7 @@ clear ``RuntimeError`` and the pipeline can stay on Tesseract.
 
 from __future__ import annotations
 
+import copy
 import logging
 import os
 from pathlib import Path
@@ -67,6 +68,50 @@ ENV_DET_LIMIT = "ARMENIAN_OCR_PADDLE_DET_LIMIT_SIDE_LEN"
 ENV_DET_BOX_THRESH = "ARMENIAN_OCR_PADDLE_DET_BOX_THRESH"
 DEFAULT_DET_UNCLIP = 1.5  # < 2.0 default: tighter lines, less vertical merge
 DEFAULT_DET_LIMIT = 1600  # > 960 default: don't downscale wide region crops
+
+# Line-detection resolution: the longest side (px) a crop is shrunk to before
+# the `det` model looks for text lines. It only matters for crops larger than
+# that, in practice the whole page with `--layout none` (layout regions are
+# usually smaller and are read at full resolution anyway). On large photos of
+# newspapers (small text on a big page) the default loses and merges lines;
+# "newspaper" keeps them, for about twice the detection time.
+LINE_RESOLUTIONS = {
+    "standard": DEFAULT_DET_LIMIT,
+    "newspaper": 2400,
+    "fine": 3200,
+    "max": 4000,  # PaddleX's own ceiling (max_side_limit)
+}
+MIN_LINE_RESOLUTION = 320
+MAX_LINE_RESOLUTION = LINE_RESOLUTIONS["max"]
+
+
+def resolve_line_resolution(value) -> int:
+    """Line-detection resolution (px) from a preset name or a number.
+
+    ``None`` or ``""`` gives the default ("standard"). Raises ``ValueError``
+    for an unknown name or a number outside
+    [MIN_LINE_RESOLUTION, MAX_LINE_RESOLUTION].
+    """
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return DEFAULT_DET_LIMIT
+    if isinstance(value, str):
+        name = value.strip().lower()
+        if name in LINE_RESOLUTIONS:
+            return LINE_RESOLUTIONS[name]
+        try:
+            value = int(name)
+        except ValueError:
+            raise ValueError(
+                f"unknown line resolution {value!r}: use one of "
+                f"{', '.join(LINE_RESOLUTIONS)} or a number of pixels"
+            ) from None
+    value = int(value)
+    if not MIN_LINE_RESOLUTION <= value <= MAX_LINE_RESOLUTION:
+        raise ValueError(
+            f"line resolution must be between {MIN_LINE_RESOLUTION} and "
+            f"{MAX_LINE_RESOLUTION} px, got {value}"
+        )
+    return value
 
 # Stock PP-OCR recognizer used only to exercise the pipeline before the
 # Armenian model exists (mobile = light on CPU). It does NOT know Armenian.
@@ -189,7 +234,7 @@ class PaddleRecognizer:
         allow_stock_fallback: Optional[bool] = None,
         stock_rec_model_name: Optional[str] = None,
         det_unclip_ratio: Optional[float] = DEFAULT_DET_UNCLIP,
-        det_limit_side_len: Optional[int] = DEFAULT_DET_LIMIT,
+        det_limit_side_len: Optional[Union[int, str]] = None,
         det_box_thresh: Optional[float] = None,
         model: str = "tiny",
         enable_mkldnn: Optional[bool] = None,
@@ -197,7 +242,17 @@ class PaddleRecognizer:
         rec_model_dir = rec_model_dir or os.environ.get(ENV_REC_DIR)
         det_model_dir = det_model_dir or os.environ.get(ENV_DET_DIR)
         det_unclip_ratio = _env_number(ENV_DET_UNCLIP, det_unclip_ratio, float)
-        det_limit_side_len = _env_number(ENV_DET_LIMIT, det_limit_side_len, int)
+        # line-detection resolution: a preset name ("newspaper") or pixels;
+        # an explicit value wins over the legacy environment variable
+        if det_limit_side_len is None:
+            try:
+                det_limit_side_len = resolve_line_resolution(
+                    os.environ.get(ENV_DET_LIMIT)
+                )
+            except ValueError as error:
+                logger.warning("%s: %s; using the default", ENV_DET_LIMIT, error)
+                det_limit_side_len = DEFAULT_DET_LIMIT
+        det_limit_side_len = resolve_line_resolution(det_limit_side_len)
         det_box_thresh = _env_number(ENV_DET_BOX_THRESH, det_box_thresh, float)
         if allow_stock_fallback is None:
             allow_stock_fallback = os.environ.get(
@@ -233,6 +288,7 @@ class PaddleRecognizer:
         self.det_model_dir = str(det_model_dir) if det_model_dir else None
         self.block_pad = block_pad
         self.rec_score_thresh = rec_score_thresh
+        self.det_limit_side_len = det_limit_side_len
         self.enable_mkldnn = (
             _env_flag(ENV_MKLDNN, False)
             if enable_mkldnn is None
@@ -276,9 +332,8 @@ class PaddleRecognizer:
         # crop un-downscaled up to limit_side_len.
         if det_unclip_ratio is not None:
             kwargs["text_det_unclip_ratio"] = det_unclip_ratio
-        if det_limit_side_len is not None:
-            kwargs["text_det_limit_side_len"] = det_limit_side_len
-            kwargs["text_det_limit_type"] = "max"
+        kwargs["text_det_limit_side_len"] = det_limit_side_len
+        kwargs["text_det_limit_type"] = "max"
         if det_box_thresh is not None:
             kwargs["text_det_box_thresh"] = det_box_thresh
         # NOTE: PaddleOCR ignores (and warns about) `lang`/`ocr_version` once
@@ -352,6 +407,20 @@ class PaddleRecognizer:
         lines.sort(key=lambda line: (line.box[1], line.box[0]))
         return lines
 
+    def with_line_resolution(self, value) -> "PaddleRecognizer":
+        """This recognizer at another line-detection resolution.
+
+        ``value`` is a preset name ("standard", "newspaper", "fine", "max")
+        or a number of pixels. The copy shares the loaded Paddle models, so
+        switching resolution costs nothing.
+        """
+        limit = resolve_line_resolution(value)
+        if limit == self.det_limit_side_len:
+            return self
+        variant = copy.copy(self)
+        variant.det_limit_side_len = limit
+        return variant
+
     # -- Recognizer protocol ----------------------------------------------
 
     def recognize(
@@ -364,7 +433,11 @@ class PaddleRecognizer:
             lines: List[Line] = []
             if crop is not None:
                 try:
-                    raw = self._ocr.predict(crop)
+                    raw = self._ocr.predict(
+                        crop,
+                        text_det_limit_side_len=self.det_limit_side_len,
+                        text_det_limit_type="max",
+                    )
                 except Exception as error:
                     # keep going (the region just yields no lines), but never
                     # hide why: a backend failure here otherwise looks like

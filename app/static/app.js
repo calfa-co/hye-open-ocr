@@ -150,6 +150,14 @@ function selectedReadingOrder() {
   return active ? active.dataset.order : "";
 }
 
+// Paddle line-detection preset (inside the selected Paddle engine card)
+function selectedPaddleLines() {
+  const active = document.querySelector(
+    "#engine-cards .opt-card.selected .lines-seg .seg-btn.active",
+  );
+  return active ? active.dataset.lines : "";
+}
+
 async function submitJob(mode = "ocr") {
   if (!state.file) {
     showError("Choose a file first.");
@@ -167,6 +175,7 @@ async function submitJob(mode = "ocr") {
   form.append("layout", radioValue("layout") || "");
   form.append("conf", selectedLayoutConf());
   form.append("reading_order", selectedReadingOrder());
+  form.append("paddle_lines", selectedPaddleLines());
 
   $("run-btn").disabled = true;
   $("compare-btn").disabled = true;
@@ -665,6 +674,20 @@ for (const button of document.querySelectorAll("#reading-order-row .seg-btn")) {
       other.classList.toggle("active", other === button);
     }
   });
+}
+
+// Paddle line-detection presets: one segmented control per Paddle card,
+// also inside a <label>, so the same click handling as above
+for (const group of document.querySelectorAll(".lines-seg")) {
+  for (const button of group.querySelectorAll(".seg-btn")) {
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      for (const other of group.querySelectorAll(".seg-btn")) {
+        other.classList.toggle("active", other === button);
+      }
+    });
+  }
 }
 
 // docs panel toggle

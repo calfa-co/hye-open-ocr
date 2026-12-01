@@ -31,6 +31,7 @@ class Job:
     conf: Optional[float] = None  # layout detector confidence override
     reading_order: Optional[str] = None  # xycut | native (paddle only) override
     region_psm: Optional[int] = None  # Tesseract block segmentation override
+    paddle_lines: Optional[int] = None  # Paddle line-detection resolution (px)
     status: str = "queued"  # queued | processing | done | error
     created_at: float = field(default_factory=time.time)
     finished_at: Optional[float] = None
@@ -77,6 +78,7 @@ class JobStore:
         conf: Optional[float] = None,
         reading_order: Optional[str] = None,
         region_psm: Optional[int] = None,
+        paddle_lines: Optional[int] = None,
     ) -> Job:
         job = Job(
             id=uuid.uuid4().hex[:12],
@@ -89,6 +91,7 @@ class JobStore:
             conf=conf,
             reading_order=reading_order,
             region_psm=region_psm,
+            paddle_lines=paddle_lines,
         )
         with self._lock:
             self._jobs[job.id] = job
