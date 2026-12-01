@@ -19,8 +19,10 @@ logger = logging.getLogger("app")
 # Recognizer engines the app can serve. Tesseract is the always-available
 # default; Paddle is built on demand and may be unavailable (no trained
 # model / no paddlepaddle), in which case the job errors gracefully.
-RECOGNIZERS = ("tesseract", "paddle", "paddle-small")
+RECOGNIZERS = ("tesseract", "paddle-tiny", "paddle-small")
 DEFAULT_RECOGNIZER = "tesseract"
+# former names, still accepted ("paddle" was paddle-calfa-tiny)
+RECOGNIZER_ALIASES = {"paddle": "paddle-tiny"}
 
 # Layout (region) detectors. Both are region-level; the comparison flow runs
 # them side by side. The OCR flow uses one layout (config.LAYOUT_ENGINE or the
@@ -50,6 +52,7 @@ models_loaded = threading.Event()
 
 def normalize_recognizer(name) -> str:
     name = (name or DEFAULT_RECOGNIZER).strip().lower()
+    name = RECOGNIZER_ALIASES.get(name, name)
     return name if name in RECOGNIZERS else DEFAULT_RECOGNIZER
 
 
@@ -125,7 +128,7 @@ def _get_detector(layout: str):
 
 
 def _build_recognizer(name: str, region_psm=None):
-    if name in ("paddle", "paddle-small"):
+    if name in ("paddle-tiny", "paddle-small"):
         # raises RuntimeError with a clear message when unavailable
         from armenian_ocr.recognition.paddle import PaddleRecognizer
 

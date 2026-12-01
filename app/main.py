@@ -111,7 +111,7 @@ async def health():
         "models_loaded": ocr_service.models_loaded.is_set(),
         "engines": {
             "tesseract": {"available": True, "default": True},
-            "paddle": {
+            "paddle-tiny": {
                 "available": ocr_service.paddle_available(),
                 "default": False,
             },
@@ -152,7 +152,7 @@ async def create_job(
     # OCR needs a working recognizer; compare mode runs no recognition.
     if (
         mode == "ocr"
-        and recognizer in ("paddle", "paddle-small")
+        and recognizer in ("paddle-tiny", "paddle-small")
         and not ocr_service.paddle_available()
     ):
         raise _error(

@@ -575,7 +575,7 @@ async function newDocument() {
 
 function applyEngineAvailability(engines, layouts) {
   if (engines) {
-    // one card per Paddle model (paddle = tiny, paddle-small = small)
+    // one card per Paddle model (paddle-tiny, paddle-small)
     for (const card of document.querySelectorAll("[data-paddle-engine]")) {
       const input = card.querySelector("input");
       const engine = input && engines[input.value];
