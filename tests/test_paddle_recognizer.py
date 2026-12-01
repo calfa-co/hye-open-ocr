@@ -5,6 +5,7 @@ the stock-rec fallback (model *name* instead of dir), and the hard error when
 neither a custom model nor the stock fallback is available.
 """
 
+import logging
 import sys
 import types
 from unittest import mock
@@ -171,3 +172,46 @@ def test_tiny_dir_at_v1_0_0():
     assert models._paddle_model_dir("tiny", "v1.0.0") == "inference"
     assert models._paddle_model_dir("tiny", "v1.1.0") == "tiny/inference"
     assert models._paddle_model_dir("small", "v1.1.0") == "small/inference"
+
+
+def test_onednn_off_by_default_env_opt_in(tmp_path, monkeypatch):
+    # oneDNN breaks PP-OCRv6 detection on x86 CPUs: it must be off unless
+    # explicitly requested.
+    monkeypatch.delenv("ARMENIAN_OCR_PADDLE_MKLDNN", raising=False)
+    capture = {}
+    _recognizer({}, capture, rec_model_dir=str(tmp_path))
+    assert capture.get("enable_mkldnn") is False
+
+    monkeypatch.setenv("ARMENIAN_OCR_PADDLE_MKLDNN", "1")
+    capture = {}
+    _recognizer({}, capture, rec_model_dir=str(tmp_path))
+    assert capture.get("enable_mkldnn") is True
+
+    # an explicit argument wins over the environment
+    capture = {}
+    _recognizer({}, capture, rec_model_dir=str(tmp_path), enable_mkldnn=False)
+    assert capture.get("enable_mkldnn") is False
+
+
+def test_predict_failure_logged_once_then_summarised(tmp_path, caplog):
+    recognizer = _recognizer({}, {}, rec_model_dir=str(tmp_path))
+
+    class _Broken:
+        def predict(self, crop):
+            raise NotImplementedError("onednn: not support")
+
+    recognizer._ocr = _Broken()
+    image = np.zeros((200, 200, 3), dtype=np.uint8)
+    regions = [Region(box=(0, 0, 50, 50)), Region(box=(60, 60, 120, 120))]
+    with caplog.at_level(
+        logging.WARNING, logger="armenian_ocr.recognition.paddle"
+    ):
+        paragraphs = recognizer.recognize(image, regions)
+
+    assert [len(p.lines) for p in paragraphs] == [0, 0]
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
+    # one traceback for the first failure, then a single summary line
+    assert len(warnings) == 2
+    assert warnings[0].exc_info is not None
+    assert "onednn: not support" in warnings[0].getMessage()
+    assert "2/2 regions" in warnings[1].getMessage()
