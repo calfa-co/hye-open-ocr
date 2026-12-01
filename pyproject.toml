@@ -20,7 +20,9 @@ dependencies = [
     "numpy>=1.26",
     "pandas>=2.0",
     "scipy>=1.11",
-    "opencv-python-headless>=4.8",
+    # contrib build: PaddleX checks for this exact distribution name (see
+    # [tool.uv] below); it is a superset of the plain/headless builds.
+    "opencv-contrib-python>=4.8",
     "pytesseract>=0.3.13",
     "Pillow>=10.0",
     "pymupdf>=1.24.0",
@@ -61,7 +63,7 @@ synth = [
     "albumentations>=2.0",
     "tqdm>=4.66",
     "pillow>=10.0",
-    "opencv-python-headless>=4.8",
+    "opencv-contrib-python>=4.8",
     "huggingface-hub>=0.23",
 ]
 
@@ -85,3 +87,15 @@ markers = [
     "slow: end-to-end tests requiring model weights and tesseract",
 ]
 addopts = "-m 'not slow'"
+
+[tool.uv]
+# A single OpenCV build. opencv-python (doclayout-yolo), opencv-python-headless
+# (albumentations) and opencv-contrib-python (PaddleX, pinned) all install the
+# same `cv2` package and overwrite each other's files. PaddleX checks at run
+# time that the distribution named opencv-contrib-python is installed, so it
+# is the one we keep (our own dependency above), at the version PaddleX pins;
+# the two others are dropped.
+override-dependencies = [
+    "opencv-python; sys_platform == 'never'",
+    "opencv-python-headless; sys_platform == 'never'",
+]
