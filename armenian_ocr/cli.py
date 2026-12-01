@@ -28,7 +28,8 @@ def build_parser() -> argparse.ArgumentParser:
         prog="hyocr",
         description=(
             "Open OCR for Armenian documents (Classical / Western / Eastern). "
-            "Pick a generic layout detector (--layout yolo|paddle) and an open "
+            "Pick a generic layout detector (--layout yolo|paddle, or none "
+            "for the whole page as one region) and an open "
             "recognizer (--recognizer tesseract|paddle|paddle-small); or use "
             "--compare to render layout + reading-order overlays without "
             "running OCR. "
@@ -64,12 +65,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--layout",
-        choices=("yolo", "paddle"),
+        choices=("yolo", "paddle", "none"),
         default=None,
         help="Layout (region) detector — REQUIRED for OCR, no default. "
         "Third-party generic models: 'yolo' (DocLayout-YOLO, fast) or 'paddle' "
         "(PP-DocLayoutV3, tight polygons on degraded scans, needs the paddle "
-        "extra). Not needed with --compare.",
+        "extra); or 'none': no region detection, the whole page is one "
+        "region and the recognizer segments the lines itself (paddle text "
+        "detection, or Tesseract --psm 3). Not needed with --compare.",
     )
     parser.add_argument(
         "--reading-order",
@@ -263,7 +266,7 @@ def main(argv=None) -> int:
     # --- OCR path ---
     if args.layout is None:
         print(
-            "error: --layout {yolo,paddle} is required for OCR "
+            "error: --layout {yolo,paddle,none} is required for OCR "
             "(or use --compare)",
             file=sys.stderr,
         )
@@ -330,7 +333,11 @@ def main(argv=None) -> int:
         )
 
     # Build the selected layout engine (also fail fast on a missing backend).
-    if args.layout == "paddle":
+    if args.layout == "none":
+        from armenian_ocr.layout_none import FullPageLayoutEngine
+
+        engine = FullPageLayoutEngine()
+    elif args.layout == "paddle":
         from armenian_ocr.layout_paddle import PaddleDocLayoutEngine
 
         try:
