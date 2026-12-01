@@ -18,6 +18,7 @@ from app import config, ocr_service
 from app.jobs import store
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+logging.getLogger("armenian_ocr").setLevel(config.LOG_LEVEL)
 logger = logging.getLogger("app")
 
 STATIC_DIR = Path(__file__).parent / "static"

@@ -20,6 +20,12 @@ def _int(name: str, default: int) -> int:
 LAYOUT_ENGINE = os.environ.get("ARMENIAN_OCR_LAYOUT", "yolo")
 READING_ORDER = os.environ.get("ARMENIAN_OCR_READING_ORDER", "xycut")
 
+# Log level of the OCR library (`armenian_ocr.*` loggers). DEBUG logs every
+# region during inference and un-mutes the Paddle backend logs.
+LOG_LEVEL = os.environ.get("ARMENIAN_OCR_LOG_LEVEL", "INFO").upper()
+if LOG_LEVEL not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
+    LOG_LEVEL = "INFO"
+
 MAX_UPLOAD_MB = _int("MAX_UPLOAD_MB", 30)
 MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
 MAX_PDF_PAGES = _int("MAX_PDF_PAGES", 20)

@@ -145,8 +145,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "-v",
         "--verbose",
-        action="store_true",
-        help="Show per-stage timings.",
+        action="count",
+        default=0,
+        help=(
+            "Verbosity: -v shows per-stage timings; -vv also logs each "
+            "region during inference (box, lines found, recognised text, "
+            "Paddle detection counts) and un-mutes the Paddle backend logs."
+        ),
     )
 
     compare = parser.add_argument_group(
@@ -246,8 +251,12 @@ def main(argv=None) -> int:
 
     logging.basicConfig(
         level=logging.INFO if args.verbose else logging.WARNING,
-        format="%(message)s",
+        format="%(name)s: %(message)s" if args.verbose >= 2 else "%(message)s",
     )
+    if args.verbose >= 2:
+        # DEBUG for our own loggers only, so third-party libraries stay at
+        # INFO instead of flooding the output.
+        logging.getLogger("armenian_ocr").setLevel(logging.DEBUG)
 
     input_path = Path(args.input)
     if not input_path.exists():

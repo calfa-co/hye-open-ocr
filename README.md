@@ -128,6 +128,10 @@ Useful options:
 - `--dpi 300`, PDF rendering resolution and Tesseract DPI hint.
 - `--tessdata-dir` / `--yolo-weights` / `--paddle-layout-dir`, use local model
   files (skip the download).
+- `-v` / `-vv`, verbosity: `-v` shows per-stage timings; `-vv` also logs
+  each region during inference (box, lines found, recognised text, Paddle
+  detection counts) and un-mutes the Paddle backend logs. Use it when a
+  page comes out empty.
 
 Run `hyocr --help` for the full list. (`armenian-ocr` also works as an alias.)
 
@@ -180,6 +184,9 @@ Run it locally:
 pip install ".[app]"
 uvicorn app.main:app --port 7860   # then open http://localhost:7860
 ```
+
+Set `ARMENIAN_OCR_LOG_LEVEL=DEBUG` to get the same per-region inference logs
+as `hyocr -vv` in the server output.
 
 ## Tests
 

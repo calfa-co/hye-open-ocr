@@ -39,6 +39,8 @@ def silence_paddle_logs() -> None:
     """
     import logging
 
+    if logging.getLogger("armenian_ocr").isEnabledFor(logging.DEBUG):
+        return  # verbose mode (-vv / ARMENIAN_OCR_LOG_LEVEL=DEBUG)
     for name in ("paddleocr", "ppocr", "paddlex", "paddle"):
         logging.getLogger(name).setLevel(logging.ERROR)
 

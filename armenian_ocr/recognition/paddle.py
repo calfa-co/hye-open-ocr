@@ -26,6 +26,7 @@ clear ``RuntimeError`` and the pipeline can stay on Tesseract.
 
 from __future__ import annotations
 
+import logging
 import os
 from pathlib import Path
 from typing import List, Optional, Sequence, Union
@@ -37,6 +38,8 @@ from armenian_ocr._paddle_common import (
     silence_paddle_logs,
 )
 from armenian_ocr.types import Box, Line, Paragraph, Region, Word
+
+logger = logging.getLogger(__name__)
 
 ENV_REC_DIR = "ARMENIAN_OCR_PADDLE_REC_DIR"
 ENV_DET_DIR = "ARMENIAN_OCR_PADDLE_DET_DIR"
@@ -338,8 +341,26 @@ class PaddleRecognizer:
                 try:
                     raw = self._ocr.predict(crop)
                 except Exception:
+                    # keep going (the region just yields no lines), but never
+                    # hide why: a backend failure here otherwise looks like
+                    # "0 lines detected".
+                    logger.warning(
+                        "PaddleOCR predict failed on region %s",
+                        region.box,
+                        exc_info=True,
+                    )
                     raw = None
                 for data in iter_paddle_results(raw):
+                    if logger.isEnabledFor(logging.DEBUG):
+                        texts = _first_nonempty(data.get("rec_texts"))
+                        logger.debug(
+                            "  paddle region %s: %d det boxes, %d texts "
+                            "(%d empty)",
+                            region.box,
+                            len(_first_nonempty(data.get("dt_polys"))),
+                            len(texts),
+                            sum(1 for t in texts if not (t or "").strip()),
+                        )
                     lines.extend(self._lines_from_result(data, ox, oy))
                 lines.sort(key=lambda line: (line.box[1], line.box[0]))
 

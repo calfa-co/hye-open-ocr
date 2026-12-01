@@ -20,6 +20,11 @@ from armenian_ocr.types import LayoutEngine, Page, Recognizer
 logger = logging.getLogger(__name__)
 
 
+def _preview(text: str, limit: int = 60) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
 class OcrPipeline:
     def __init__(
         self,
@@ -58,6 +63,14 @@ class OcrPipeline:
         logger.info(
             "layout: %.2fs, %d regions", time() - start, len(regions)
         )
+        for index, region in enumerate(regions):
+            logger.debug(
+                "  region %d/%d [%s] box=%s",
+                index + 1,
+                len(regions),
+                region.label,
+                region.box,
+            )
 
         start = time()
         paragraphs = self.recognizer.recognize(image, regions)
@@ -66,6 +79,14 @@ class OcrPipeline:
             time() - start,
             sum(len(p.lines) for p in paragraphs),
         )
+        for index, paragraph in enumerate(paragraphs):
+            logger.debug(
+                "  region %d/%d: %d lines %r",
+                index + 1,
+                len(paragraphs),
+                len(paragraph.lines),
+                _preview(" ".join(line.text for line in paragraph.lines)),
+            )
 
         # keep only paragraphs that produced text
         paragraphs = [p for p in paragraphs if p.lines]
