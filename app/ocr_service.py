@@ -22,9 +22,12 @@ logger = logging.getLogger("app")
 RECOGNIZERS = ("tesseract", "paddle", "paddle-small")
 DEFAULT_RECOGNIZER = "tesseract"
 
-# Layout (region) detectors. Both are region-level; the OCR flow uses one
-# (config.LAYOUT_ENGINE), the comparison flow runs several side by side.
-LAYOUTS = ("yolo", "paddle")
+# Layout (region) detectors. Both are region-level; the comparison flow runs
+# them side by side. The OCR flow uses one layout (config.LAYOUT_ENGINE or the
+# per-job choice), which can also be `none`: no region detection, the whole
+# page is one region and the recognizer segments the lines itself.
+DETECTORS = ("yolo", "paddle")
+LAYOUTS = DETECTORS + ("none",)
 DEFAULT_LAYOUT = (
     config.LAYOUT_ENGINE if config.LAYOUT_ENGINE in LAYOUTS else "yolo"
 )
@@ -68,6 +71,12 @@ def _reading_order_for(layout: str, override=None) -> str:
 
 
 def _build_layout_engine(layout: str, reading_order: str, conf=None):
+    if layout == "none":
+        # no model: reading order and confidence do not apply
+        from armenian_ocr.layout_none import FullPageLayoutEngine
+
+        return FullPageLayoutEngine()
+
     import torch
 
     torch.set_num_threads(max(1, (torch.get_num_threads() or 2)))
@@ -183,7 +192,9 @@ def get_pipeline(
         return pipeline
 
 
-def compare_page(image, detectors=LAYOUTS, orders=("xycut", "native"), conf=None):
+def compare_page(
+    image, detectors=DETECTORS, orders=("xycut", "native"), conf=None
+):
     """Run the OCR-free layout comparison.
 
     With the default ``conf`` this reuses the cached detectors (their default
@@ -227,6 +238,8 @@ def layout_available(layout: str) -> bool:
     """Whether a layout detector's backend is importable (for /api/health)."""
     import importlib.util
 
+    if layout == "none":
+        return True  # no model, no backend
     if layout == "paddle":
         # PP-DocLayoutV3 runs through PaddleX's layout_analysis predictor,
         # which loads the model via transformers (torch).

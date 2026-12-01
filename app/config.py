@@ -15,7 +15,7 @@ def _int(name: str, default: int) -> int:
 # Layout engine + reading order for the OCR flow. The CLI requires an explicit
 # --layout on every run; a long-running service instead resolves it here so it
 # stays bootable (default `yolo`, the current behaviour). Set ARMENIAN_OCR_LAYOUT
-# = yolo|paddle (and optionally ARMENIAN_OCR_READING_ORDER = xycut|native) to
+# = yolo|paddle|none (and optionally ARMENIAN_OCR_READING_ORDER = xycut|native) to
 # change it at deploy time. Layout *comparison* ignores these (it runs all).
 LAYOUT_ENGINE = os.environ.get("ARMENIAN_OCR_LAYOUT", "yolo")
 READING_ORDER = os.environ.get("ARMENIAN_OCR_READING_ORDER", "xycut")

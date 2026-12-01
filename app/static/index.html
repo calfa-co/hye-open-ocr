@@ -68,6 +68,14 @@
               </span>
             </span>
           </label>
+          <label class="opt-card">
+            <input type="radio" name="layout" value="none">
+            <span class="opt-main">
+              <span class="opt-name">None</span>
+              <span class="opt-tag">whole page</span>
+            </span>
+            <span class="opt-desc">No region detection · the recognizer finds the lines on the whole page</span>
+          </label>
         </div>
       </div>
 
@@ -267,6 +275,7 @@
             <ul class="doc-list">
               <li><strong>Confidence</strong> — the layout detector's threshold. Lower it to catch faint / small regions on bad scans; raise it to drop noise.</li>
               <li><strong>Reading order</strong> — how regions are sequenced: <em>X-Y cut</em> (default) or, with PP-DocLayoutV3, its own <em>Native</em> predicted order.</li>
+              <li><strong>Layout: None</strong> — skips region detection: the whole page goes to the recognizer, which finds the lines itself (Paddle text detection, or Tesseract full-page segmentation). Useful when the detectors miss or fragment text; everything on the image is read, and with Paddle columns come out interleaved.</li>
               <li><strong>Detections toggle</strong> — show or hide the region / line overlay drawn on the page.</li>
               <li><strong>Compare detectors</strong> — the button under the panel runs the layout detectors side by side without OCR, to inspect region quality.</li>
             </ul>
@@ -312,6 +321,9 @@ hyocr scan.pdf -f txt,json,alto,pdf -o out/
 # pick a generic layout detector and an open recognition model
 hyocr page.png --layout paddle --recognizer tesseract
 
+# no region detection: the recognizer finds the lines on the whole page
+hyocr page.jpg --layout none --recognizer paddle-small
+
 # tune region detection + Tesseract segmentation
 hyocr page.jpg --yolo-conf 0.25 --region-psm 4
 
@@ -322,7 +334,7 @@ hyocr page.png --recognizer paddle-small -f txt,json
 # optional: point at a local copy instead of the auto-download
 export ARMENIAN_OCR_PADDLE_REC_DIR=/path/to/hye-paddle/tiny/inference</code></pre>
             <p class="cli-note">
-              Key options: <code>--layout {yolo,paddle}</code>,
+              Key options: <code>--layout {yolo,paddle,none}</code>,
               <code>--recognizer {tesseract,paddle,paddle-small}</code>,
               <code>--yolo-conf</code>, <code>--region-psm</code>,
               <code>-f/--formats</code>, <code>-o/--output-dir</code>.

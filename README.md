@@ -46,11 +46,17 @@ image ──► LayoutEngine.analyze(image)            ──► regions (readin
 
 | Stage | Options |
 |---|---|
-| Layout | `yolo` (DocLayout-YOLO, fast) or `paddle` (PP-DocLayoutV3, tight polygons on skewed/degraded scans); reading order `xycut` (default) or `native` (paddle only) |
+| Layout | `yolo` (DocLayout-YOLO, fast), `paddle` (PP-DocLayoutV3, tight polygons on skewed/degraded scans) or `none` (no region detection, the whole page is one region); reading order `xycut` (default) or `native` (paddle only) |
 | Recognition | `tesseract` (`hye-calfa-n`, based on Tesseract 5, default, fastest), `paddle` (`paddle-calfa-tiny`, based on PP-OCRv6-tiny, more accurate, slower) or `paddle-small` (`paddle-calfa-small`, based on PP-OCRv6-small, most accurate, slowest) |
 
 The layout stage only finds regions; line and word segmentation is left to the
-recognizer.
+recognizer. With `none`, region detection is skipped: the recognizer gets the
+whole page and finds the lines itself (PaddleOCR text detection for `paddle` /
+`paddle-small`, Tesseract full-page segmentation `--psm 3` for `tesseract`).
+Useful when a generic layout detector misses or fragments text (e.g.
+manuscripts); note that everything on the image is read (margins, facing
+page) and that, with Paddle, lines come out top to bottom, so columns are
+interleaved.
 
 ## Models
 
@@ -107,7 +113,8 @@ hyocr document.pdf --layout yolo --recognizer paddle -f pdf -o output/
 
 Useful options:
 
-- `--layout {yolo,paddle}`, layout detector (required for OCR).
+- `--layout {yolo,paddle,none}`, layout detector (required for OCR); `none`
+  skips region detection and OCRs the whole page.
 - `--recognizer {tesseract,paddle,paddle-small}`, recognition model (default:
   `tesseract`).
 - `--reading-order {xycut,native}`, reading-order strategy (`native` is
@@ -140,6 +147,17 @@ page = pipeline.process_image(image)
 print(page.text)  # reading order
 export_pages([page], ["txt", "alto", "pdf"], "output/", stem="page",
              images=[image], source_name="page.png")
+```
+
+Without region detection (the equivalent of `--layout none`), e.g. with
+`paddle-calfa-small`:
+
+```python
+from armenian_ocr import FullPageLayoutEngine, OcrPipeline
+from armenian_ocr.recognition.paddle import PaddleRecognizer
+
+pipeline = OcrPipeline(layout_engine=FullPageLayoutEngine(),
+                       recognizer=PaddleRecognizer(model="small"))
 ```
 
 ## Web app (optional)
