@@ -31,6 +31,7 @@ def test_get_pipeline_none_uses_full_page_engine():
         )
         assert isinstance(pipeline.layout_engine, FullPageLayoutEngine)
         # native only applies to the paddle layout; none folds to xycut
-        assert ("none", "xycut", "paddle-small", None, None) in (
+        # key: layout, order, recognizer, conf, region_psm, paddle_lines
+        assert ("none", "xycut", "paddle-small", None, None, None) in (
             ocr_service._pipelines
         )

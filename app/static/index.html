@@ -101,6 +101,16 @@
               <span class="opt-tag">higher accuracy</span>
             </span>
             <span class="opt-desc">PP-OCRv6 model · Classical, Western &amp; Eastern Armenian</span>
+            <span class="opt-tune">
+              <span class="tune-label">Line detection</span>
+              <span class="seg tune-seg lines-seg" role="group" aria-label="Line detection resolution">
+                <button type="button" class="seg-btn active" data-lines="standard">Standard</button>
+                <button type="button" class="seg-btn" data-lines="newspaper">Newspaper</button>
+                <button type="button" class="seg-btn" data-lines="fine">Fine</button>
+                <button type="button" class="seg-btn" data-lines="max">Max</button>
+              </span>
+              <span class="tune-hint">Newspaper: large pages with small text, above all with Layout&nbsp;·&nbsp;None. Finer finds more lines but is slower.</span>
+            </span>
           </label>
           <label class="opt-card disabled" data-paddle-engine>
             <input type="radio" name="engine" value="paddle-small" disabled>
@@ -110,6 +120,16 @@
               <span class="opt-tag">highest accuracy</span>
             </span>
             <span class="opt-desc">PP-OCRv6 model · Classical, Western &amp; Eastern Armenian</span>
+            <span class="opt-tune">
+              <span class="tune-label">Line detection</span>
+              <span class="seg tune-seg lines-seg" role="group" aria-label="Line detection resolution">
+                <button type="button" class="seg-btn active" data-lines="standard">Standard</button>
+                <button type="button" class="seg-btn" data-lines="newspaper">Newspaper</button>
+                <button type="button" class="seg-btn" data-lines="fine">Fine</button>
+                <button type="button" class="seg-btn" data-lines="max">Max</button>
+              </span>
+              <span class="tune-hint">Newspaper: large pages with small text, above all with Layout&nbsp;·&nbsp;None. Finer finds more lines but is slower.</span>
+            </span>
           </label>
         </div>
         <p class="premium-note">Handwritten &amp; complex documents, structure extraction → <a href="https://ocr.calfa.fr" target="_blank" rel="noopener">Calfa</a>.</p>
@@ -324,6 +344,9 @@ hyocr page.png --layout paddle --recognizer tesseract
 # no region detection: the recognizer finds the lines on the whole page
 hyocr page.jpg --layout none --recognizer paddle-small
 
+# large newspaper photos: search the page for lines at a higher resolution
+hyocr page.jpg --layout none --recognizer paddle-tiny --paddle-lines newspaper
+
 # tune region detection + Tesseract segmentation
 hyocr page.jpg --yolo-conf 0.25 --region-psm 4
 
@@ -336,7 +359,7 @@ export ARMENIAN_OCR_PADDLE_REC_DIR=/path/to/hye-paddle/tiny/inference</code></pr
             <p class="cli-note">
               Key options: <code>--layout {yolo,paddle,none}</code>,
               <code>--recognizer {tesseract,paddle-tiny,paddle-small}</code>,
-              <code>--yolo-conf</code>, <code>--region-psm</code>,
+              <code>--paddle-lines</code>, <code>--yolo-conf</code>, <code>--region-psm</code>,
               <code>-f/--formats</code>, <code>-o/--output-dir</code>.
               Run <code>hyocr --help</code> for the full list.
             </p>

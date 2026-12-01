@@ -23,6 +23,16 @@ def _progress(iterable, *, total=None, desc="pages"):
     return tqdm(iterable, total=total, desc=desc, unit="page")
 
 
+def _paddle_lines(value: str) -> int:
+    """argparse type for --paddle-lines: a preset name or a number of px."""
+    from armenian_ocr.recognition.paddle import resolve_line_resolution
+
+    try:
+        return resolve_line_resolution(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from None
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="hyocr",
@@ -94,6 +104,18 @@ def build_parser() -> argparse.ArgumentParser:
         "All auto-download from github.com/calfa-co (cached); override paddle "
         "with ARMENIAN_OCR_PADDLE_REC_DIR, or set ARMENIAN_OCR_PADDLE_ALLOW_STOCK"
         "=1 to test with a stock rec.",
+    )
+    parser.add_argument(
+        "--paddle-lines",
+        type=_paddle_lines,
+        default=None,
+        metavar="{standard,newspaper,fine,max,PIXELS}",
+        help="Paddle line detection: the resolution (longest side, px) at "
+        "which the page or region is searched for text lines. 'standard' "
+        "(1600, default), 'newspaper' (2400: large pages with small text, "
+        "such as newspapers, above all with --layout none), 'fine' (3200), "
+        "'max' (4000), or a number of pixels. Higher finds more small lines "
+        "and merges fewer, but is slower.",
     )
     parser.add_argument(
         "--region-psm",
@@ -331,12 +353,19 @@ def main(argv=None) -> int:
             )
         try:
             recognizer = PaddleRecognizer(
-                rec_model_dir=args.paddle_rec_dir, model=model
+                rec_model_dir=args.paddle_rec_dir,
+                model=model,
+                det_limit_side_len=args.paddle_lines,
             )
         except RuntimeError as error:
             print(f"error: {error}", file=sys.stderr)
             return 1
     else:
+        if args.paddle_lines is not None:
+            print(
+                "note: --paddle-lines only applies to the paddle recognizers",
+                file=sys.stderr,
+            )
         from armenian_ocr.recognition.tesseract import TesseractRecognizer
 
         tessdata_dir = args.tessdata_dir
@@ -402,9 +431,11 @@ def main(argv=None) -> int:
     # A bar only makes sense when we are not already printing per-page lines.
     if not args.verbose:
         page_iter = _progress(page_iter, total=total_pages)
+    largest = 0  # longest page side seen, for the --paddle-lines tip
     for index, (image, page_dpi) in enumerate(page_iter):
         if args.verbose:
             print(f"page {index + 1}...")
+        largest = max(largest, *image.shape[:2])
         pages.append(pipeline.process_image(image, dpi=page_dpi))
         if keep_images:
             images.append(image)
@@ -421,7 +452,29 @@ def main(argv=None) -> int:
     print(f"OCR done in {time() - start:.1f}s")
     for path in written:
         print(f"  wrote {path}")
+    _paddle_lines_tip(args, recognizer, largest)
     return 0
+
+
+def _paddle_lines_tip(args, recognizer, largest: int) -> None:
+    """Point at --paddle-lines when a large page was searched for lines at a
+    low resolution (whole page with --layout none, option left unset)."""
+    from armenian_ocr.recognition.paddle import LINE_RESOLUTIONS
+
+    limit = getattr(recognizer, "det_limit_side_len", None)
+    if (
+        args.layout != "none"
+        or args.paddle_lines is not None
+        or limit is None
+        or limit >= LINE_RESOLUTIONS["newspaper"]
+        or largest < 2 * limit
+    ):
+        return
+    print(
+        f"tip: this {largest} px page was searched for lines at {limit} px. "
+        "For newspapers or other pages with small text, try "
+        "--paddle-lines newspaper (finds more lines, slower)."
+    )
 
 
 if __name__ == "__main__":

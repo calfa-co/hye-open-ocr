@@ -32,7 +32,8 @@ def _fake_paddleocr(predict_data, capture):
         def __init__(self, **kwargs):
             capture.update(kwargs)
 
-        def predict(self, crop):
+        def predict(self, crop, **kwargs):
+            capture["predict"] = kwargs  # per-call options (last call)
             return [_FakeOCRResult(predict_data)]
 
     module.PaddleOCR = PaddleOCR
@@ -197,7 +198,7 @@ def test_predict_failure_logged_once_then_summarised(tmp_path, caplog):
     recognizer = _recognizer({}, {}, rec_model_dir=str(tmp_path))
 
     class _Broken:
-        def predict(self, crop):
+        def predict(self, crop, **kwargs):
             raise NotImplementedError("onednn: not support")
 
     recognizer._ocr = _Broken()
