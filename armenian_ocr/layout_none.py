@@ -3,7 +3,7 @@
 ``--layout none`` skips region detection entirely and hands the full page to
 the recognizer, which segments the lines itself:
 
-- ``paddle`` / ``paddle-small``: PaddleOCR's text detection (``det``) finds
+- ``paddle-tiny`` / ``paddle-small``: PaddleOCR's text detection (``det``) finds
   the lines on the whole page, then each line is recognized;
 - ``tesseract``: the page is OCR'd with ``--psm 3`` (Tesseract's own
   full-page layout analysis), as for the full-page fallback of the YOLO

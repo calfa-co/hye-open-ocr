@@ -94,7 +94,7 @@
             <span class="opt-desc">Classical, Western &amp; Eastern Armenian</span>
           </label>
           <label class="opt-card disabled" data-paddle-engine>
-            <input type="radio" name="engine" value="paddle" disabled>
+            <input type="radio" name="engine" value="paddle-tiny" disabled>
             <span class="opt-main">
               <span class="opt-name" data-paddle-engine-name>paddle-calfa-tiny</span>
               <span class="opt-badge muted">Paddle</span>
@@ -310,7 +310,7 @@ pip install .
 pip install "hye-open-ocr @ git+https://github.com/calfa-co/hye-open-ocr"</code></pre>
             <h4>Usage</h4>
             <pre class="cli-block"><code># recommended: YOLO layout + Paddle recognizer, searchable PDF
-hyocr document.pdf --layout yolo --recognizer paddle -f pdf -o output/
+hyocr document.pdf --layout yolo --recognizer paddle-tiny -f pdf -o output/
 
 # basic: writes page.txt + page.json into out/
 hyocr page.png -o out/
@@ -328,14 +328,14 @@ hyocr page.jpg --layout none --recognizer paddle-small
 hyocr page.jpg --yolo-conf 0.25 --region-psm 4
 
 # open Paddle models (paddle-calfa-tiny, paddle-calfa-small)
-hyocr page.png --recognizer paddle -f txt,json
+hyocr page.png --recognizer paddle-tiny -f txt,json
 hyocr page.png --recognizer paddle-small -f txt,json
 
 # optional: point at a local copy instead of the auto-download
 export ARMENIAN_OCR_PADDLE_REC_DIR=/path/to/hye-paddle/tiny/inference</code></pre>
             <p class="cli-note">
               Key options: <code>--layout {yolo,paddle,none}</code>,
-              <code>--recognizer {tesseract,paddle,paddle-small}</code>,
+              <code>--recognizer {tesseract,paddle-tiny,paddle-small}</code>,
               <code>--yolo-conf</code>, <code>--region-psm</code>,
               <code>-f/--formats</code>, <code>-o/--output-dir</code>.
               Run <code>hyocr --help</code> for the full list.

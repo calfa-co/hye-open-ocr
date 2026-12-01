@@ -47,11 +47,11 @@ image ──► LayoutEngine.analyze(image)            ──► regions (readin
 | Stage | Options |
 |---|---|
 | Layout | `yolo` (DocLayout-YOLO, fast), `paddle` (PP-DocLayoutV3, tight polygons on skewed/degraded scans) or `none` (no region detection, the whole page is one region); reading order `xycut` (default) or `native` (paddle only) |
-| Recognition | `tesseract` (`hye-calfa-n`, based on Tesseract 5, default, fastest), `paddle` (`paddle-calfa-tiny`, based on PP-OCRv6-tiny, more accurate, slower) or `paddle-small` (`paddle-calfa-small`, based on PP-OCRv6-small, most accurate, slowest) |
+| Recognition | `tesseract` (`hye-calfa-n`, based on Tesseract 5, default, fastest), `paddle-tiny` (`paddle-calfa-tiny`, based on PP-OCRv6-tiny, more accurate, slower) or `paddle-small` (`paddle-calfa-small`, based on PP-OCRv6-small, most accurate, slowest) |
 
 The layout stage only finds regions; line and word segmentation is left to the
 recognizer. With `none`, region detection is skipped: the recognizer gets the
-whole page and finds the lines itself (PaddleOCR text detection for `paddle` /
+whole page and finds the lines itself (PaddleOCR text detection for `paddle-tiny` /
 `paddle-small`, Tesseract full-page segmentation `--psm 3` for `tesseract`).
 Useful when a generic layout detector misses or fragments text (e.g.
 manuscripts); note that everything on the image is read (margins, facing
@@ -96,7 +96,7 @@ The base install (`pip install .`) covers the default pipeline,
 DocLayout-YOLO layout + the `hye-calfa-n` Tesseract recognizer. Add the extras
 you need:
 
-- **`paddle`**, required for `--recognizer paddle` (`paddle-calfa-tiny`),
+- **`paddle`**, required for `--recognizer paddle-tiny` (`paddle-calfa-tiny`),
   `--recognizer paddle-small` (`paddle-calfa-small`) and `--layout paddle`
   (PP-DocLayoutV3). Installs `paddleocr` + `paddlepaddle`
   (CPU wheel; GPU users install `paddlepaddle-gpu` instead).
@@ -108,15 +108,16 @@ you need:
 scripting.
 
 ```shell
-hyocr document.pdf --layout yolo --recognizer paddle -f pdf -o output/
+hyocr document.pdf --layout yolo --recognizer paddle-tiny -f pdf -o output/
 ```
 
 Useful options:
 
 - `--layout {yolo,paddle,none}`, layout detector (required for OCR); `none`
   skips region detection and OCRs the whole page.
-- `--recognizer {tesseract,paddle,paddle-small}`, recognition model (default:
-  `tesseract`).
+- `--recognizer {tesseract,paddle-tiny,paddle-small}`, recognition model
+  (default: `tesseract`). `paddle` is still accepted as an alias of
+  `paddle-tiny`.
 - `--reading-order {xycut,native}`, reading-order strategy (`native` is
   PP-DocLayoutV3's own order and applies to `--layout paddle` only).
 - `-f, --formats txt,json,alto,pdf`, output formats (default: `txt,json`).

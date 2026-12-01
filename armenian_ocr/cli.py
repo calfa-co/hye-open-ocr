@@ -30,8 +30,8 @@ def build_parser() -> argparse.ArgumentParser:
             "Open OCR for Armenian documents (Classical / Western / Eastern). "
             "Pick a generic layout detector (--layout yolo|paddle, or none "
             "for the whole page as one region) and an open "
-            "recognizer (--recognizer tesseract|paddle|paddle-small); or use "
-            "--compare to render layout + reading-order overlays without "
+            "recognizer (--recognizer tesseract|paddle-tiny|paddle-small); or "
+            "use --compare to render layout + reading-order overlays without "
             "running OCR. "
             "This is a free, open release — for handwritten and complex "
             "documents, and structure extraction, see Calfa "
@@ -83,11 +83,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--recognizer",
-        choices=("tesseract", "paddle", "paddle-small"),
+        # "paddle" is the former name of "paddle-tiny", still accepted
+        choices=("tesseract", "paddle-tiny", "paddle-small", "paddle"),
+        metavar="{tesseract,paddle-tiny,paddle-small}",
         default="tesseract",
         help="Open recognition model trained by Calfa: 'tesseract' "
-        "(hye-calfa-n, default), 'paddle' (paddle-calfa-tiny, PP-OCRv6-tiny) "
-        "or 'paddle-small' (paddle-calfa-small, PP-OCRv6-small). "
+        "(hye-calfa-n, default), 'paddle-tiny' (paddle-calfa-tiny, "
+        "PP-OCRv6-tiny) or 'paddle-small' (paddle-calfa-small, "
+        "PP-OCRv6-small); 'paddle' is kept as an alias of 'paddle-tiny'. "
         "All auto-download from github.com/calfa-co (cached); override paddle "
         "with ARMENIAN_OCR_PADDLE_REC_DIR, or set ARMENIAN_OCR_PADDLE_ALLOW_STOCK"
         "=1 to test with a stock rec.",
@@ -295,7 +298,9 @@ def main(argv=None) -> int:
 
     # Build the recognizer first so a misconfigured paddle engine fails fast
     # (before downloading the layout weights).
-    if args.recognizer in ("paddle", "paddle-small"):
+    if args.recognizer == "paddle":  # former name of paddle-tiny
+        args.recognizer = "paddle-tiny"
+    if args.recognizer in ("paddle-tiny", "paddle-small"):
         from armenian_ocr.recognition.paddle import PaddleRecognizer
 
         model = "small" if args.recognizer == "paddle-small" else "tiny"

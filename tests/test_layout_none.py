@@ -96,7 +96,7 @@ def test_cli_layout_none_with_paddle(tmp_path):
                 "--layout",
                 "none",
                 "--recognizer",
-                "paddle",
+                "paddle-tiny",
                 "--paddle-rec-dir",
                 str(rec_dir),
                 "-f",
