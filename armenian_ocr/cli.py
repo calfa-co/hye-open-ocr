@@ -1,26 +1,14 @@
-"""Command-line interface: `armenian-ocr INPUT [options]`."""
+"""Command-line interface: `hyocr INPUT... [options]`."""
 
 from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
 import warnings
 from pathlib import Path
 from time import time
-
-
-def _progress(iterable, *, total=None, desc="pages"):
-    """Wrap an iterable in a tqdm progress bar when tqdm is available.
-
-    tqdm ships with the doclayout-yolo dependency; if it is somehow missing
-    we degrade gracefully to the bare iterable.
-    """
-    try:
-        from tqdm import tqdm
-    except ImportError:
-        return iterable
-    return tqdm(iterable, total=total, desc=desc, unit="page")
 
 
 def _paddle_lines(value: str) -> int:
@@ -31,6 +19,19 @@ def _paddle_lines(value: str) -> int:
         return resolve_line_resolution(value)
     except ValueError as error:
         raise argparse.ArgumentTypeError(str(error)) from None
+
+
+def _jobs(value: str) -> int:
+    """argparse type for --jobs: a whole number, 1 or more."""
+    try:
+        jobs = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"expected a number, got {value!r}"
+        ) from None
+    if jobs < 1:
+        raise argparse.ArgumentTypeError("must be 1 or more")
+    return jobs
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -48,7 +49,14 @@ def build_parser() -> argparse.ArgumentParser:
             "(https://ocr.calfa.fr)."
         ),
     )
-    parser.add_argument("input", help="Input image (png/jpg/tiff) or PDF.")
+    parser.add_argument(
+        "inputs",
+        nargs="+",
+        metavar="INPUT",
+        help="Image(s) (png/jpg/tiff), PDF(s) or folder(s) to OCR. A folder "
+        "is searched recursively for images and PDFs, and its tree is "
+        "mirrored in the output directory.",
+    )
     parser.add_argument(
         "-o",
         "--output-dir",
@@ -162,7 +170,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--workers",
         type=int,
         default=None,
-        help="Tesseract worker threads (default: min(8, cpu count)).",
+        help="Tesseract worker threads (default: min(8, cpu count)), shared "
+        "between the jobs with --jobs.",
     )
     parser.add_argument(
         "-v",
@@ -174,6 +183,31 @@ def build_parser() -> argparse.ArgumentParser:
             "region during inference (box, lines found, recognised text, "
             "Paddle detection counts) and un-mutes the Paddle backend logs."
         ),
+    )
+
+    batch = parser.add_argument_group(
+        "batch processing",
+        "several files or folders in one run: the models are loaded once, "
+        "and each file's outputs are written as soon as it is done",
+    )
+    batch.add_argument(
+        "-j",
+        "--jobs",
+        type=_jobs,
+        default=1,
+        metavar="N",
+        help="OCR N files at a time, each in its own process with its own "
+        "copy of the models: count about 2 GB of memory per job with the "
+        "paddle recognizers. The files are shared between the jobs, not the "
+        "pages of one PDF (default: 1).",
+    )
+    batch.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="Redo the files whose outputs already exist. By default a batch "
+        "(several files, or a folder) skips them, so running the same "
+        "command again resumes an interrupted batch; a single file is "
+        "always redone.",
     )
 
     compare = parser.add_argument_group(
@@ -200,70 +234,8 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _run_compare(args, input_path: Path) -> int:
-    """OCR-free layout comparison: write one overlay PNG per candidate."""
-    import cv2
-
-    from armenian_ocr.compare import compare_layouts
-    from armenian_ocr.documents import count_pdf_pages, iter_pages
-
-    detectors = [d.strip() for d in args.detectors.split(",") if d.strip()]
-    orders = [o.strip() for o in args.orders.split(",") if o.strip()]
-
-    output_dir = Path(args.output_dir)
-    output_dir.mkdir(parents=True, exist_ok=True)
-    multipage = input_path.suffix.lower() == ".pdf"
-    total_pages = count_pdf_pages(input_path) if multipage else 1
-
-    start = time()
-    written = []
-    page_iter = iter_pages(input_path, dpi=args.dpi)
-    if not args.verbose:
-        page_iter = _progress(page_iter, total=total_pages)
-    for index, (image, _dpi) in enumerate(page_iter):
-        page_tag = f".p{index}" if multipage else ""
-        candidates = compare_layouts(
-            image,
-            detectors=detectors,
-            orders=orders,
-            device=args.device,
-            overlay=True,
-        )
-        for candidate in candidates:
-            if candidate.error:
-                print(
-                    f"  [{candidate.detector}] unavailable: "
-                    f"{candidate.error}",
-                    file=sys.stderr,
-                )
-                continue
-            path = (
-                output_dir
-                / f"{input_path.stem}{page_tag}.{candidate.name}.png"
-            )
-            cv2.imwrite(
-                str(path), cv2.cvtColor(candidate.overlay, cv2.COLOR_RGB2BGR)
-            )
-            written.append(path)
-            if args.verbose:
-                print(f"  {candidate.name}: {len(candidate.regions)} regions")
-
-    print(f"layout comparison done in {time() - start:.1f}s")
-    for path in written:
-        print(f"  wrote {path}")
-    if not written:
-        print(
-            "error: no overlays written (no detector available?)",
-            file=sys.stderr,
-        )
-        return 1
-    return 0
-
-
-def main(argv=None) -> int:
-    parser = build_parser()
-    args = parser.parse_args(argv)
-
+def configure_output(verbose: int) -> None:
+    """Console and logging set-up, in the main process and in each job."""
     # On Windows, a redirected stdout uses the legacy code page (cp1252) in
     # strict mode, so print()ing an Armenian file name would crash the run
     # after the OCR is done. Escape what it cannot encode instead, as stderr
@@ -281,18 +253,204 @@ def main(argv=None) -> int:
     )
 
     logging.basicConfig(
-        level=logging.INFO if args.verbose else logging.WARNING,
-        format="%(name)s: %(message)s" if args.verbose >= 2 else "%(message)s",
+        level=logging.INFO if verbose else logging.WARNING,
+        format="%(name)s: %(message)s" if verbose >= 2 else "%(message)s",
     )
-    if args.verbose >= 2:
+    if verbose >= 2:
         # DEBUG for our own loggers only, so third-party libraries stay at
         # INFO instead of flooding the output.
         logging.getLogger("armenian_ocr").setLevel(logging.DEBUG)
 
-    input_path = Path(args.input)
-    if not input_path.exists():
-        print(f"error: input not found: {input_path}", file=sys.stderr)
+
+class SetupError(RuntimeError):
+    """A model that cannot be loaded; the message is for the user."""
+
+
+def build_pipeline(args, jobs: int = 1):
+    """Load the layout engine and recognizer chosen on the command line,
+    downloading the models on first use.
+
+    With ``jobs`` > 1 (one call in each job's process) the CPU threads are
+    shared between the jobs. Raises `SetupError`.
+    """
+    from armenian_ocr import models
+    from armenian_ocr._threads import cpu_share, reserve_torch_threads
+    from armenian_ocr.pipeline import OcrPipeline
+
+    if args.layout in ("yolo", "paddle"):
+        # before the recognizer, which would leave the layout one core
+        reserve_torch_threads(jobs)
+
+    # Build the recognizer first so a misconfigured paddle engine fails fast
+    # (before downloading the layout weights).
+    if args.recognizer in ("paddle-tiny", "paddle-small"):
+        from armenian_ocr.recognition.paddle import PaddleRecognizer
+
+        model = "small" if args.recognizer == "paddle-small" else "tiny"
+        if args.paddle_rec_dir is None and not models.paddle_rec_cached(
+            model=model
+        ):
+            print(
+                f"downloading paddle model paddle-calfa-{model} "
+                "(github.com/calfa-co/hye-paddle)... (one-time, cached)"
+            )
+        try:
+            recognizer = PaddleRecognizer(
+                rec_model_dir=args.paddle_rec_dir,
+                model=model,
+                det_limit_side_len=args.paddle_lines,
+                cpu_threads=cpu_share(jobs) if jobs > 1 else None,
+            )
+        except RuntimeError as error:
+            raise SetupError(str(error)) from error
+    else:
+        from armenian_ocr.recognition.tesseract import TesseractRecognizer
+
+        tessdata_dir = args.tessdata_dir
+        if tessdata_dir is None:
+            if not models.tessdata_cached():
+                print(
+                    "downloading tesseract model hye-calfa-n "
+                    "(github.com/calfa-co/hye-tesseract)... (one-time, cached)"
+                )
+            tessdata_dir = models.get_tessdata_dir()
+        workers = args.workers
+        if jobs > 1:
+            workers = max(1, (workers or min(8, os.cpu_count() or 2)) // jobs)
+        try:
+            recognizer = TesseractRecognizer(
+                lang=args.lang,
+                tessdata_dir=tessdata_dir,
+                dpi=args.dpi,
+                region_psm=args.region_psm,
+                max_workers=workers,
+            )
+        except FileNotFoundError as error:
+            raise SetupError(str(error)) from error
+
+    # Build the selected layout engine (also fail fast on a missing backend).
+    if args.layout == "none":
+        from armenian_ocr.layout_none import FullPageLayoutEngine
+
+        engine = FullPageLayoutEngine()
+    elif args.layout == "paddle":
+        from armenian_ocr.layout_paddle import PaddleDocLayoutEngine
+
+        try:
+            engine = PaddleDocLayoutEngine(
+                model_dir=args.paddle_layout_dir,
+                device=args.device,
+                reading_order=args.reading_order,
+            )
+        except RuntimeError as error:
+            raise SetupError(str(error)) from error
+    else:
+        from armenian_ocr.layout_yolo import YoloLayoutEngine
+
+        if args.yolo_weights is None and not models.yolo_weights_cached():
+            print("downloading DocLayout-YOLO weights... (one-time, cached)")
+        engine = YoloLayoutEngine(
+            weights=args.yolo_weights,
+            device=args.device,
+            conf=args.yolo_conf,
+            reading_order=args.reading_order,
+        )
+
+    return OcrPipeline(layout_engine=engine, recognizer=recognizer)
+
+
+def _job_pipeline(args, jobs: int):
+    """`build_pipeline` in a --jobs worker process (set up like the CLI)."""
+    configure_output(args.verbose)
+    return build_pipeline(args, jobs=jobs)
+
+
+def _run_compare(args, files) -> int:
+    """OCR-free layout comparison: write one overlay PNG per candidate."""
+    import cv2
+
+    from armenian_ocr.batch import progress
+    from armenian_ocr.compare import compare_layouts
+    from armenian_ocr.documents import count_pdf_pages, iter_pages
+
+    detectors = [d.strip() for d in args.detectors.split(",") if d.strip()]
+    orders = [o.strip() for o in args.orders.split(",") if o.strip()]
+
+    start = time()
+    written = []
+    for item in files:
+        input_path = item.path
+        output_dir = item.out_dir
+        output_dir.mkdir(parents=True, exist_ok=True)
+        multipage = input_path.suffix.lower() == ".pdf"
+        total_pages = count_pdf_pages(input_path) if multipage else 1
+
+        page_iter = iter_pages(input_path, dpi=args.dpi)
+        if not args.verbose:
+            page_iter = progress(page_iter, total=total_pages)
+        for index, (image, _dpi) in enumerate(page_iter):
+            page_tag = f".p{index}" if multipage else ""
+            candidates = compare_layouts(
+                image,
+                detectors=detectors,
+                orders=orders,
+                device=args.device,
+                overlay=True,
+            )
+            for candidate in candidates:
+                if candidate.error:
+                    print(
+                        f"  [{candidate.detector}] unavailable: "
+                        f"{candidate.error}",
+                        file=sys.stderr,
+                    )
+                    continue
+                path = (
+                    output_dir
+                    / f"{input_path.stem}{page_tag}.{candidate.name}.png"
+                )
+                cv2.imwrite(
+                    str(path),
+                    cv2.cvtColor(candidate.overlay, cv2.COLOR_RGB2BGR),
+                )
+                written.append(path)
+                if args.verbose:
+                    print(
+                        f"  {candidate.name}: {len(candidate.regions)} regions"
+                    )
+
+    print(f"layout comparison done in {time() - start:.1f}s")
+    for path in written:
+        print(f"  wrote {path}")
+    if not written:
+        print(
+            "error: no overlays written (no detector available?)",
+            file=sys.stderr,
+        )
         return 1
+    return 0
+
+
+def main(argv=None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    configure_output(args.verbose)
+
+    from armenian_ocr.batch import InputError, check_outputs, collect_inputs
+
+    try:
+        files = collect_inputs(args.inputs, args.output_dir)
+    except InputError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    if not files:
+        print(
+            "error: no image or PDF found in " + ", ".join(args.inputs),
+            file=sys.stderr,
+        )
+        return 1
+    # a batch: several files, or a folder (even with a single file in it)
+    batch = len(files) > 1 or any(Path(raw).is_dir() for raw in args.inputs)
 
     if args.device == "cuda":
         import torch
@@ -304,7 +462,7 @@ def main(argv=None) -> int:
 
     # Layout comparison is a separate, OCR-free flow.
     if args.compare:
-        return _run_compare(args, input_path)
+        return _run_compare(args, files)
 
     # --- OCR path ---
     if args.layout is None:
@@ -324,9 +482,7 @@ def main(argv=None) -> int:
 
     formats = [f.strip() for f in args.formats.split(",") if f.strip()]
 
-    from armenian_ocr import models
-    from armenian_ocr.export import FORMATS, export_pages
-    from armenian_ocr.pipeline import OcrPipeline
+    from armenian_ocr.export import FORMATS
 
     unknown = [f for f in formats if f not in FORMATS]
     if unknown:
@@ -335,133 +491,195 @@ def main(argv=None) -> int:
             file=sys.stderr,
         )
         return 1
+    try:
+        check_outputs(files, formats)
+    except InputError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
 
-    # Build the recognizer first so a misconfigured paddle engine fails fast
-    # (before downloading the layout weights).
     if args.recognizer == "paddle":  # former name of paddle-tiny
         args.recognizer = "paddle-tiny"
-    if args.recognizer in ("paddle-tiny", "paddle-small"):
-        from armenian_ocr.recognition.paddle import PaddleRecognizer
-
-        model = "small" if args.recognizer == "paddle-small" else "tiny"
-        if args.paddle_rec_dir is None and not models.paddle_rec_cached(
-            model=model
-        ):
-            print(
-                f"downloading paddle model paddle-calfa-{model} "
-                "(github.com/calfa-co/hye-paddle)... (one-time, cached)"
-            )
-        try:
-            recognizer = PaddleRecognizer(
-                rec_model_dir=args.paddle_rec_dir,
-                model=model,
-                det_limit_side_len=args.paddle_lines,
-            )
-        except RuntimeError as error:
-            print(f"error: {error}", file=sys.stderr)
-            return 1
-    else:
-        if args.paddle_lines is not None:
-            print(
-                "note: --paddle-lines only applies to the paddle recognizers",
-                file=sys.stderr,
-            )
-        from armenian_ocr.recognition.tesseract import TesseractRecognizer
-
-        tessdata_dir = args.tessdata_dir
-        if tessdata_dir is None:
-            if not models.tessdata_cached():
-                print(
-                    "downloading tesseract model hye-calfa-n "
-                    "(github.com/calfa-co/hye-tesseract)... (one-time, cached)"
-                )
-            tessdata_dir = models.get_tessdata_dir()
-        recognizer = TesseractRecognizer(
-            lang=args.lang,
-            tessdata_dir=tessdata_dir,
-            dpi=args.dpi,
-            region_psm=args.region_psm,
-            max_workers=args.workers,
+    if args.recognizer == "tesseract" and args.paddle_lines is not None:
+        print(
+            "note: --paddle-lines only applies to the paddle recognizers",
+            file=sys.stderr,
         )
 
-    # Build the selected layout engine (also fail fast on a missing backend).
-    if args.layout == "none":
-        from armenian_ocr.layout_none import FullPageLayoutEngine
-
-        engine = FullPageLayoutEngine()
-    elif args.layout == "paddle":
-        from armenian_ocr.layout_paddle import PaddleDocLayoutEngine
-
-        try:
-            engine = PaddleDocLayoutEngine(
-                model_dir=args.paddle_layout_dir,
-                device=args.device,
-                reading_order=args.reading_order,
+    skipped = 0
+    todo = files
+    if batch and not args.overwrite:
+        todo = [item for item in files if not item.done(formats)]
+        skipped = len(files) - len(todo)
+        if not todo:
+            print(
+                f"nothing to do: the outputs of the {len(files)} files are "
+                f"already in {args.output_dir} (--overwrite redoes them)"
             )
-        except RuntimeError as error:
-            print(f"error: {error}", file=sys.stderr)
-            return 1
-    else:
-        from armenian_ocr.layout_yolo import YoloLayoutEngine
+            return 0
 
-        if args.yolo_weights is None and not models.yolo_weights_cached():
-            print("downloading DocLayout-YOLO weights... (one-time, cached)")
-        engine = YoloLayoutEngine(
-            weights=args.yolo_weights,
-            device=args.device,
-            conf=args.yolo_conf,
-            reading_order=args.reading_order,
+    jobs = min(args.jobs, len(todo))
+    if args.jobs > 1 and len(todo) == 1:
+        print(
+            "note: --jobs shares the files between processes; a single file "
+            "runs in one",
+            file=sys.stderr,
         )
 
-    print("models ready.")
-    pipeline = OcrPipeline(layout_engine=engine, recognizer=recognizer)
+    try:
+        if jobs > 1:
+            return _run_jobs(args, todo, formats, jobs, skipped)
+        try:
+            pipeline = build_pipeline(args)
+        except SetupError as error:
+            print(f"error: {error}", file=sys.stderr)
+            return 1
+        print("models ready.")
+        if not batch:
+            return _run_one(args, pipeline, todo[0], formats)
+        return _run_batch(args, pipeline, todo, formats, skipped)
+    except KeyboardInterrupt:
+        print(
+            "\ninterrupted: the finished files are written; run the same "
+            "command again to resume"
+            if batch
+            else "\ninterrupted",
+            file=sys.stderr,
+        )
+        return 130
 
-    from armenian_ocr.documents import count_pdf_pages, iter_pages
 
-    total_pages = (
-        count_pdf_pages(input_path)
-        if input_path.suffix.lower() == ".pdf"
-        else 1
-    )
+def _run_one(args, pipeline, item, formats) -> int:
+    """A single file, with a page progress bar (or page numbers with -v)."""
+    from armenian_ocr.batch import ocr_file
 
     start = time()
-    keep_images = "pdf" in formats
-    pages, images = [], ([] if keep_images else None)
-    page_iter = iter_pages(input_path, dpi=args.dpi)
-    # A bar only makes sense when we are not already printing per-page lines.
-    if not args.verbose:
-        page_iter = _progress(page_iter, total=total_pages)
-    largest = 0  # longest page side seen, for the --paddle-lines tip
-    for index, (image, page_dpi) in enumerate(page_iter):
-        if args.verbose:
-            print(f"page {index + 1}...")
-        largest = max(largest, *image.shape[:2])
-        pages.append(pipeline.process_image(image, dpi=page_dpi))
-        if keep_images:
-            images.append(image)
-
-    written = export_pages(
-        pages,
+    result = ocr_file(
+        pipeline,
+        item,
         formats,
-        args.output_dir,
-        stem=input_path.stem,
-        images=images,
-        source_name=input_path.name,
+        args.dpi,
+        show_pages=not args.verbose,
+        verbose=bool(args.verbose),
     )
-
+    if result.error:
+        _print_error(result, args.verbose)
+        return 1
     print(f"OCR done in {time() - start:.1f}s")
-    for path in written:
+    for path in result.written:
         print(f"  wrote {path}")
-    _paddle_lines_tip(args, recognizer, largest)
+    _paddle_lines_tip(args, [result])
     return 0
 
 
-def _paddle_lines_tip(args, recognizer, largest: int) -> None:
+def _run_batch(args, pipeline, files, formats, skipped: int) -> int:
+    """Several files in this process, one after the other."""
+    from armenian_ocr.batch import ocr_file
+
+    start = time()
+    results = []
+    bar = _file_bar(args, len(files))
+    try:
+        for item in files:
+            result = ocr_file(pipeline, item, formats, args.dpi)
+            results.append(result)
+            _report(args, result, bar)
+    finally:
+        bar.close()
+    return _summary(args, results, skipped, time() - start)
+
+
+def _run_jobs(args, files, formats, jobs: int, skipped: int) -> int:
+    """Several files shared between ``jobs`` worker processes."""
+    from armenian_ocr.batch import run_parallel
+
+    print(
+        f"{len(files)} files, {jobs} jobs: each job loads its own copy of "
+        "the models..."
+    )
+    start = time()
+    bar = _file_bar(args, len(files))
+    try:
+        results, stopped = run_parallel(
+            files,
+            formats,
+            args.dpi,
+            jobs=jobs,
+            make_pipeline=_job_pipeline,
+            make_args=(args, jobs),
+            on_result=lambda result: _report(args, result, bar),
+        )
+    finally:
+        bar.close()
+
+    fatal = next((result for result in results if result.fatal), None)
+    if fatal is not None:
+        print(f"error: {fatal.error}", file=sys.stderr)
+        if args.verbose and fatal.details:
+            print(fatal.details, file=sys.stderr)
+        return 1
+    if stopped:
+        print(f"error: {stopped}", file=sys.stderr)
+    left = len(files) - len(results)
+    return _summary(args, results, skipped, time() - start, left=left)
+
+
+def _file_bar(args, total: int):
+    """A file progress bar (none with -v: each file gets a line instead)."""
+    from armenian_ocr.batch import progress
+
+    return progress(total=total, unit="file", enabled=not args.verbose)
+
+
+def _report(args, result, bar) -> None:
+    """One finished file: an error line, or a summary line with -v."""
+    if result.fatal:
+        pass  # reported once, after the jobs stopped
+    elif result.error:
+        bar.write(f"error: {result.path}: {result.error}", file=sys.stderr)
+        if args.verbose >= 2 and result.details:
+            bar.write(result.details, file=sys.stderr)
+    elif args.verbose:
+        print(
+            f"{result.path}: {result.pages} page(s), {result.lines} lines, "
+            f"{result.seconds:.1f}s"
+        )
+    bar.update(1)
+
+
+def _print_error(result, verbose: int) -> None:
+    print(f"error: {result.path}: {result.error}", file=sys.stderr)
+    if verbose and result.details:
+        print(result.details, file=sys.stderr)
+
+
+def _summary(args, results, skipped: int, seconds: float, left: int = 0):
+    """The end of a batch; exit status 1 if any file was not done."""
+    done = [result for result in results if not result.error]
+    failed = len(results) - len(done)
+    parts = [
+        f"{len(done)} files ({sum(result.pages for result in done)} pages)"
+    ]
+    if failed:
+        parts.append(f"{failed} failed (see the errors above)")
+    if left:
+        parts.append(f"{left} not done")
+    if skipped:
+        parts.append(f"{skipped} skipped, already done")
+    print(f"OCR done in {seconds:.1f}s: " + ", ".join(parts))
+    print(f"outputs in {args.output_dir}")
+    _paddle_lines_tip(args, done)
+    return 1 if failed or left else 0
+
+
+def _paddle_lines_tip(args, results) -> None:
     """Point at --paddle-lines when a large page was searched for lines at a
     low resolution (whole page with --layout none, option left unset)."""
     from armenian_ocr.recognition.paddle import LINE_RESOLUTIONS
 
-    limit = getattr(recognizer, "det_limit_side_len", None)
+    limit = next(
+        (r.line_resolution for r in results if r.line_resolution), None
+    )
+    largest = max((result.largest_side for result in results), default=0)
     if (
         args.layout != "none"
         or args.paddle_lines is not None
@@ -471,7 +689,7 @@ def _paddle_lines_tip(args, recognizer, largest: int) -> None:
     ):
         return
     print(
-        f"tip: this {largest} px page was searched for lines at {limit} px. "
+        f"tip: a {largest} px page was searched for lines at {limit} px. "
         "For newspapers or other pages with small text, try "
         "--paddle-lines newspaper (finds more lines, slower)."
     )

@@ -194,6 +194,39 @@ def test_onednn_off_by_default_env_opt_in(tmp_path, monkeypatch):
     assert capture.get("enable_mkldnn") is False
 
 
+@pytest.mark.parametrize(
+    "system, machine, expected",
+    [
+        ("darwin", "arm64", 1),  # measured 3.6x faster than PaddleOCR's 6
+        ("darwin", "x86_64", None),
+        ("linux", "x86_64", None),
+        ("win32", "AMD64", None),
+    ],
+)
+def test_lines_recognised_one_at_a_time_on_apple_silicon(
+    tmp_path, monkeypatch, system, machine, expected
+):
+    from armenian_ocr.recognition import paddle as module
+
+    monkeypatch.setattr(module, "sys", types.SimpleNamespace(platform=system))
+    monkeypatch.setattr(
+        module, "platform", types.SimpleNamespace(machine=lambda: machine)
+    )
+    capture = {}
+    _recognizer({}, capture, rec_model_dir=str(tmp_path))
+    assert capture.get("text_recognition_batch_size") == expected
+    assert "cpu_threads" not in capture  # PaddleOCR's default
+
+
+def test_rec_batch_size_and_cpu_threads_pass_through(tmp_path):
+    capture = {}
+    _recognizer(
+        {}, capture, rec_model_dir=str(tmp_path), rec_batch_size=6, cpu_threads=2
+    )
+    assert capture["text_recognition_batch_size"] == 6
+    assert capture["cpu_threads"] == 2
+
+
 def test_predict_failure_logged_once_then_summarised(tmp_path, caplog):
     recognizer = _recognizer({}, {}, rec_model_dir=str(tmp_path))
 

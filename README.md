@@ -105,7 +105,8 @@ you need:
   Paddle's oneDNN CPU acceleration is off by default: on x86 CPUs it makes
   the PP-OCRv6 text detection fail on every region (empty output). Set
   `ARMENIAN_OCR_PADDLE_MKLDNN=1` to opt back in on a Paddle build where it
-  works.
+  works. On Apple Silicon Macs the text lines are recognised one at a time
+  rather than 6 at a time, which is about 3.5 times faster there.
 - **`app`**, the optional web app (FastAPI + uvicorn).
 
 ## Command-line interface
@@ -116,6 +117,26 @@ scripting.
 ```shell
 hyocr document.pdf --layout yolo --recognizer paddle-tiny -f pdf -o output/
 ```
+
+Give it several files or a folder to process a whole batch; the models are
+loaded once:
+
+```shell
+hyocr scans/ --layout paddle --recognizer paddle-tiny -f txt,alto -o ocr/ --jobs 3
+```
+
+- A folder is searched recursively for images and PDFs, and its tree is
+  mirrored in the output directory.
+- Each file's outputs are written as soon as it is done. A batch skips the
+  files whose outputs already exist, so running the same command again
+  resumes an interrupted batch (`--overwrite` redoes them). A file that
+  fails is reported and the batch carries on.
+- `-j, --jobs N` OCRs N files at a time, each in its own process with its
+  own copy of the models: count about 2 GB of memory per job with the Paddle
+  recognizers. On an 8-core Apple Silicon Mac, 3 jobs OCR large newspaper
+  pages with `paddle-tiny` about twice as fast as one; more jobs add little.
+  Tesseract already uses several cores, so jobs help it less. The files are
+  shared between the jobs, not the pages of one PDF.
 
 Useful options:
 

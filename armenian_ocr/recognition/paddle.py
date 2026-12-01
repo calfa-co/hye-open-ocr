@@ -29,6 +29,8 @@ from __future__ import annotations
 import copy
 import logging
 import os
+import platform
+import sys
 from pathlib import Path
 from typing import List, Optional, Sequence, Union
 
@@ -57,6 +59,20 @@ ENV_STOCK_REC_NAME = "ARMENIAN_OCR_PADDLE_STOCK_REC"
 # PaddleX already turns it off for PP-DocLayoutV3). Off by default; set
 # ARMENIAN_OCR_PADDLE_MKLDNN=1 to opt back in on a Paddle build where it works.
 ENV_MKLDNN = "ARMENIAN_OCR_PADDLE_MKLDNN"
+
+
+def default_rec_batch_size() -> Optional[int]:
+    """How many text lines the recognition model reads at once by default.
+
+    PaddleOCR reads them 6 at a time. On Apple Silicon (no oneDNN/MKL there,
+    one core) one line at a time is 3.4-3.6x faster for the same text:
+    18 vs 67 ms per line with paddle-calfa-tiny, 71 vs 240 ms with -small,
+    about 40% off a page with layout regions. ``None`` keeps PaddleOCR's own
+    default, on the platforms where this has not been measured.
+    """
+    if sys.platform == "darwin" and platform.machine() == "arm64":
+        return 1
+    return None
 
 # Text-detection (`det`) tuning — controls how tight the per-line boxes are.
 # The lines the `det` model finds inside each region crop were coarse/merged
@@ -238,6 +254,8 @@ class PaddleRecognizer:
         det_box_thresh: Optional[float] = None,
         model: str = "tiny",
         enable_mkldnn: Optional[bool] = None,
+        rec_batch_size: Optional[int] = None,
+        cpu_threads: Optional[int] = None,
     ):
         rec_model_dir = rec_model_dir or os.environ.get(ENV_REC_DIR)
         det_model_dir = det_model_dir or os.environ.get(ENV_DET_DIR)
@@ -294,6 +312,13 @@ class PaddleRecognizer:
             if enable_mkldnn is None
             else bool(enable_mkldnn)
         )
+        # lines per recognition batch (see default_rec_batch_size); None or 0
+        # leaves PaddleOCR's default
+        self.rec_batch_size = (
+            default_rec_batch_size()
+            if rec_batch_size is None
+            else int(rec_batch_size)
+        )
 
         # PaddleOCR.predict() runs text DETECTION (finds the lines) then
         # RECOGNITION on each line crop, so the (line-level) rec model always
@@ -304,6 +329,12 @@ class PaddleRecognizer:
             use_textline_orientation=use_textline_orientation,
             enable_mkldnn=self.enable_mkldnn,  # see ENV_MKLDNN
         )
+        if self.rec_batch_size:
+            kwargs["text_recognition_batch_size"] = self.rec_batch_size
+        if cpu_threads:
+            # math-library threads (MKL/oneDNN on x86); `hyocr --jobs N`
+            # shares the cores between its processes this way
+            kwargs["cpu_threads"] = int(cpu_threads)
         if have_custom:
             # the custom Armenian rec carries its own dictionary
             self.rec_model_dir = str(rec_model_dir)
