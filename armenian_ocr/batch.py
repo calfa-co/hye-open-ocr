@@ -7,9 +7,9 @@ command again resumes it: the files whose outputs all exist are skipped.
 
 With several jobs the files are shared between worker processes, each with
 its own copy of the models, loaded once. Processes rather than threads:
-Paddle holds the GIL and computes on one core, so a second thread gains
-nothing (measured x1.01), whereas 3 processes double the pages per hour on
-an 8-core Mac, for about 2 GB of memory each.
+on a Mac Paddle holds the GIL and computes on one core, so a second thread
+gains nothing (measured x1.01), whereas 3 processes double the pages per
+hour on an 8-core Mac, for 2 to 3 GB of memory each.
 """
 
 from __future__ import annotations

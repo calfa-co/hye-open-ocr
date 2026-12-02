@@ -197,7 +197,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=1,
         metavar="N",
         help="OCR N files at a time, each in its own process with its own "
-        "copy of the models: count about 2 GB of memory per job with the "
+        "copy of the models: count 2 to 3 GB of memory per job with the "
         "paddle recognizers. The files are shared between the jobs, not the "
         "pages of one PDF (default: 1).",
     )

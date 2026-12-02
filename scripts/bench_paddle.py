@@ -3,15 +3,16 @@
 Runs the Paddle recognizer on your pages in several configurations, each in
 its own process, and compares their speed and their text:
 
-    A  installed Paddle  oneDNN off  6 lines per batch  (hyocr's default)
-    B  installed Paddle  oneDNN off  1 line at a time   (the Mac default)
-    C  installed Paddle  oneDNN on   6                  (fails on Paddle 3.3)
+    A  installed Paddle  oneDNN off  6 lines per batch  (the reference)
+    B  installed Paddle  oneDNN off  1 line at a time   (hyocr on a Mac)
+    C  installed Paddle  oneDNN on   6                  (hyocr on x86)
     D  Paddle 3.2.2      oneDNN off  6
     E  Paddle 3.2.2      oneDNN on   6
     F  Paddle 3.2.2      oneDNN on   1
 
 oneDNN is Paddle's accelerator for x86 processors. Paddle 3.3 breaks it for
-our text detection (pages come out empty); 3.2.2 does not. uv installs
+our text detection (pages come out empty); 3.2.2 does not, which is why
+hyocr installs 3.2.2 on x86 and uses oneDNN there. For D-F uv installs
 Paddle 3.2.2 in a temporary environment: the project's own is left as is.
 
 Each page is read twice: whole, as with --layout none, and as the layout
@@ -111,6 +112,7 @@ def run_config(args) -> None:
         model=args.model,
         enable_mkldnn=args.onednn == "on",
         rec_batch_size=args.rec_batch,
+        cpu_threads=args.cpu_threads or None,
     )
     load_s = time.perf_counter() - start
     try:
@@ -341,6 +343,11 @@ def main() -> int:
         "--layout", choices=("yolo", "paddle"), default="yolo",
         help="layout model that finds the regions (default: yolo)",
     )
+    parser.add_argument(
+        "--cpu-threads", type=int, default=0,
+        help="threads of Paddle's math library, oneDNN included (default: "
+             "PaddleOCR's own setting)",
+    )
     parser.add_argument("--output", default="bench_paddle")
     # internal: one configuration, or the regions, in a child process
     parser.add_argument("--config-run", action="store_true",
@@ -385,7 +392,8 @@ def main() -> int:
         f"{os.cpu_count()} logical CPUs, Python {platform.python_version()}"
     )
     out(f"model paddle-calfa-{args.model}, {len(images)} page(s), "
-        f"configurations {''.join(names)}")
+        f"configurations {''.join(names)}"
+        + (f", {args.cpu_threads} Paddle threads" if args.cpu_threads else ""))
 
     base = [uv, "run", "--no-sync"]
     script = [str(HERE)]
@@ -409,6 +417,7 @@ def main() -> int:
             "python", *script, "--config-run", "--model", args.model,
             "--onednn", "on" if onednn else "off", "--rec-batch", str(batch),
             "--modes", args.modes, "--regions", str(regions),
+            "--cpu-threads", str(args.cpu_threads),
             "--out", str(output / f"{name}.json"), *images,
         ]
         print(f"{describe(name, None)} ...", end=" ", flush=True)

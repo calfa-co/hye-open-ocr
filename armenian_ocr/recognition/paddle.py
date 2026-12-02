@@ -30,9 +30,11 @@ import copy
 import logging
 import os
 import platform
+import re
 import sys
+from importlib import metadata
 from pathlib import Path
-from typing import List, Optional, Sequence, Union
+from typing import List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -50,25 +52,56 @@ ENV_REC_NAME = "ARMENIAN_OCR_PADDLE_REC_NAME"
 ENV_ALLOW_STOCK = "ARMENIAN_OCR_PADDLE_ALLOW_STOCK"
 ENV_STOCK_REC_NAME = "ARMENIAN_OCR_PADDLE_STOCK_REC"
 
-# oneDNN (MKL-DNN) is Paddle's x86 CPU accelerator, on by default in
-# PaddleOCR. On x86 CPUs its executor rejects the PP-OCRv6 text-detection
-# graph ("ConvertPirAttribute2RuntimeAttribute not support
-# [pir::ArrayAttribute<pir::DoubleAttribute>]", seen on Windows with the
-# current paddlepaddle), so every region failed and the page came out empty.
-# Apple Silicon has no oneDNN, which is why macOS was never affected (and
-# PaddleX already turns it off for PP-DocLayoutV3). Off by default; set
-# ARMENIAN_OCR_PADDLE_MKLDNN=1 to opt back in on a Paddle build where it works.
+# oneDNN (MKL-DNN), Paddle's accelerator for x86 processors: on where it
+# works (see default_enable_mkldnn); ARMENIAN_OCR_PADDLE_MKLDNN=0 turns it
+# off, =1 forces it on.
 ENV_MKLDNN = "ARMENIAN_OCR_PADDLE_MKLDNN"
+X86_MACHINES = ("x86_64", "amd64")  # platform.machine(), lowercased
+# The first Paddle release whose oneDNN fails on PP-OCRv6; the fix
+# (PaddlePaddle/Paddle#77430) is in no release yet.
+ONEDNN_BROKEN_SINCE = (3, 3)
+
+
+def default_enable_mkldnn() -> bool:
+    """Whether Paddle's oneDNN acceleration is used by default.
+
+    On x86 processors oneDNN reads our pages 4-5x faster, for the same text
+    (721/721 lines; scripts/bench_paddle.py on GitHub's Windows and Linux
+    runners, Paddle 3.2.2). Paddle 3.3.0 and 3.3.1 reject the PP-OCRv6
+    text-detection graph with it ("ConvertPirAttribute2RuntimeAttribute not
+    support [pir::ArrayAttribute<pir::DoubleAttribute>]", Paddle issue
+    #77340): every region fails and the page comes out empty. Hence Paddle
+    3.2.2 on x86 (pyproject.toml), and oneDNN only before 3.3. Apple Silicon
+    builds of Paddle have no oneDNN.
+    """
+    if platform.machine().lower() not in X86_MACHINES:
+        return False
+    version = installed_paddle_version()
+    return version is not None and version < ONEDNN_BROKEN_SINCE
+
+
+def installed_paddle_version() -> Optional[Tuple[int, int]]:
+    """(major, minor) of the installed paddlepaddle (the CPU build), read
+    from its package metadata without importing paddle (paddle must load
+    after torch, see armenian_ocr/_threads.py); None if it is missing."""
+    try:
+        version = metadata.version("paddlepaddle")
+    except metadata.PackageNotFoundError:
+        return None
+    match = re.match(r"(\d+)\.(\d+)", version)
+    return (int(match[1]), int(match[2])) if match else None
 
 
 def default_rec_batch_size() -> Optional[int]:
     """How many text lines the recognition model reads at once by default.
 
-    PaddleOCR reads them 6 at a time. On Apple Silicon (no oneDNN/MKL there,
-    one core) one line at a time is 3.4-3.6x faster for the same text:
-    18 vs 67 ms per line with paddle-calfa-tiny, 71 vs 240 ms with -small,
-    about 40% off a page with layout regions. ``None`` keeps PaddleOCR's own
-    default, on the platforms where this has not been measured.
+    PaddleOCR reads them 6 at a time, padded to the same width. On Apple
+    Silicon (no oneDNN/MKL there, one core) one line at a time is 3.4-3.6x
+    faster: 18 vs 67 ms per line with paddle-calfa-tiny, 71 vs 240 ms with
+    -small, about 40% off a page with layout regions, for nearly the same
+    text (0.14% of the characters differ). On x86 with oneDNN, 6 at a time
+    stays faster (one at a time is 6-25% slower). ``None`` keeps
+    PaddleOCR's own default.
     """
     if sys.platform == "darwin" and platform.machine() == "arm64":
         return 1
@@ -308,7 +341,7 @@ class PaddleRecognizer:
         self.rec_score_thresh = rec_score_thresh
         self.det_limit_side_len = det_limit_side_len
         self.enable_mkldnn = (
-            _env_flag(ENV_MKLDNN, False)
+            _env_flag(ENV_MKLDNN, default_enable_mkldnn())
             if enable_mkldnn is None
             else bool(enable_mkldnn)
         )
@@ -515,8 +548,9 @@ class PaddleRecognizer:
                 failures,
                 len(regions),
                 (
-                    f" (oneDNN is enabled, see {ENV_MKLDNN}; turn it off if "
-                    "the error mentions onednn)"
+                    " (oneDNN is on: if the error mentions oneDNN or "
+                    f"ConvertPirAttribute, set {ENV_MKLDNN}=0 to turn it "
+                    "off)"
                     if self.enable_mkldnn
                     else ""
                 ),

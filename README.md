@@ -102,11 +102,12 @@ you need:
   `--recognizer paddle-small` (`paddle-calfa-small`) and `--layout paddle`
   (PP-DocLayoutV3). Installs `paddleocr` + `paddlepaddle`
   (CPU wheel; GPU users install `paddlepaddle-gpu` instead).
-  Paddle's oneDNN CPU acceleration is off by default: on x86 CPUs it makes
-  the PP-OCRv6 text detection fail on every region (empty output). Set
-  `ARMENIAN_OCR_PADDLE_MKLDNN=1` to opt back in on a Paddle build where it
-  works. On Apple Silicon Macs the text lines are recognised one at a time
-  rather than 6 at a time, which is about 3.5 times faster there.
+  On Windows and Linux PCs (x86) it installs Paddle 3.2.2 and turns on its
+  oneDNN acceleration, which reads pages 4 to 5 times faster for the same
+  text. Paddle 3.3.0 and 3.3.1 break oneDNN (every region comes out empty),
+  so it stays off with them; `ARMENIAN_OCR_PADDLE_MKLDNN=0` or `1` forces
+  it off or on. Apple Silicon Macs have no oneDNN: there the text lines are
+  recognised one at a time rather than 6 at a time, about 3.5 times faster.
 - **`app`**, the optional web app (FastAPI + uvicorn).
 
 ## Command-line interface
@@ -132,11 +133,12 @@ hyocr scans/ --layout paddle --recognizer paddle-tiny -f txt,alto -o ocr/ --jobs
   resumes an interrupted batch (`--overwrite` redoes them). A file that
   fails is reported and the batch carries on.
 - `-j, --jobs N` OCRs N files at a time, each in its own process with its
-  own copy of the models: count about 2 GB of memory per job with the Paddle
+  own copy of the models: count 2 to 3 GB of memory per job with the Paddle
   recognizers. On an 8-core Apple Silicon Mac, 3 jobs OCR large newspaper
   pages with `paddle-tiny` about twice as fast as one; more jobs add little.
-  Tesseract already uses several cores, so jobs help it less. The files are
-  shared between the jobs, not the pages of one PDF.
+  Tesseract, and Paddle on Windows and Linux (oneDNN), already use several
+  cores, so jobs help them less. The files are shared between the jobs, not
+  the pages of one PDF.
 
 Useful options:
 

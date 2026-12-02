@@ -175,23 +175,59 @@ def test_tiny_dir_at_v1_0_0():
     assert models._paddle_model_dir("small", "v1.1.0") == "small/inference"
 
 
-def test_onednn_off_by_default_env_opt_in(tmp_path, monkeypatch):
-    # oneDNN breaks PP-OCRv6 detection on x86 CPUs: it must be off unless
-    # explicitly requested.
+@pytest.mark.parametrize(
+    "machine, version, expected",
+    [
+        ("arm64", "3.3.1", False),  # Apple Silicon: Paddle has no oneDNN
+        ("x86_64", "3.2.2", True),  # Linux: 4-5x faster, same text
+        ("AMD64", "3.2.2", True),  # Windows
+        ("x86_64", "3.3.1", False),  # Paddle 3.3 breaks it: empty pages
+        ("AMD64", "3.3.0", False),
+        ("x86_64", "3.4.0", False),  # off until a fixed release is checked
+        ("x86_64", None, False),  # no CPU paddlepaddle (the GPU build)
+    ],
+)
+def test_onednn_on_by_default_where_it_works(
+    monkeypatch, machine, version, expected
+):
+    from importlib import metadata
+
+    from armenian_ocr.recognition import paddle as module
+
+    def installed(name):
+        assert name == "paddlepaddle"
+        if version is None:
+            raise metadata.PackageNotFoundError(name)
+        return version
+
+    monkeypatch.setattr(
+        module, "platform", types.SimpleNamespace(machine=lambda: machine)
+    )
+    monkeypatch.setattr(metadata, "version", installed)
+    assert module.default_enable_mkldnn() is expected
+
+
+def test_onednn_environment_and_argument_override_the_default(
+    tmp_path, monkeypatch
+):
+    from armenian_ocr.recognition import paddle as module
+
+    def enabled(default, **kwargs):
+        monkeypatch.setattr(module, "default_enable_mkldnn", lambda: default)
+        capture = {}
+        _recognizer({}, capture, rec_model_dir=str(tmp_path), **kwargs)
+        return capture["enable_mkldnn"]
+
     monkeypatch.delenv("ARMENIAN_OCR_PADDLE_MKLDNN", raising=False)
-    capture = {}
-    _recognizer({}, capture, rec_model_dir=str(tmp_path))
-    assert capture.get("enable_mkldnn") is False
+    assert enabled(True) is True
+    assert enabled(False) is False
 
+    monkeypatch.setenv("ARMENIAN_OCR_PADDLE_MKLDNN", "0")
+    assert enabled(True) is False
     monkeypatch.setenv("ARMENIAN_OCR_PADDLE_MKLDNN", "1")
-    capture = {}
-    _recognizer({}, capture, rec_model_dir=str(tmp_path))
-    assert capture.get("enable_mkldnn") is True
-
+    assert enabled(False) is True
     # an explicit argument wins over the environment
-    capture = {}
-    _recognizer({}, capture, rec_model_dir=str(tmp_path), enable_mkldnn=False)
-    assert capture.get("enable_mkldnn") is False
+    assert enabled(True, enable_mkldnn=False) is False
 
 
 @pytest.mark.parametrize(
