@@ -285,3 +285,17 @@ def test_predict_failure_logged_once_then_summarised(tmp_path, caplog):
     assert warnings[0].exc_info is not None
     assert "onednn: not support" in warnings[0].getMessage()
     assert "2/2 regions" in warnings[1].getMessage()
+
+
+def test_torch_threads_fixed_before_paddle_loads(tmp_path, monkeypatch):
+    # Paddle sets OMP_NUM_THREADS=1 when it loads, which would leave the
+    # layout model one core however the pipeline is assembled
+    from armenian_ocr.recognition import paddle as module
+
+    capture, seen = {}, []
+    monkeypatch.setattr(
+        module, "reserve_torch_threads", lambda: seen.append(dict(capture))
+    )
+    _recognizer({}, capture, rec_model_dir=str(tmp_path))
+    assert seen == [{}]  # once, before PaddleOCR was built
+    assert capture

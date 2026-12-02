@@ -35,6 +35,7 @@ from armenian_ocr._paddle_common import (
     silence_paddle_logs,
     to_paddle_device,
 )
+from armenian_ocr._threads import reserve_torch_threads
 from armenian_ocr.layout_yolo import _drop_contained
 from armenian_ocr.preprocess import enhance_contrast
 from armenian_ocr.reading_order import READING_ORDERS
@@ -96,6 +97,8 @@ class PaddleDocLayoutDetector:
     ):
         model_dir = model_dir or os.environ.get(ENV_PADDLE_LAYOUT_DIR)
 
+        # before Paddle loads, which would leave the model (torch) one core
+        reserve_torch_threads()
         try:
             from paddlex import create_model
         except Exception as error:  # paddlex / paddlepaddle missing

@@ -156,3 +156,24 @@ def test_searchable_pdf_text_extractable_and_invisible(tmp_path, page):
         rects = page_obj.search_for(ARMENIAN)
         assert rects, "Armenian word not searchable"
         assert abs(rects[0].x0 - 24) < 6
+
+
+def test_searchable_pdf_takes_images_one_at_a_time(tmp_path, page):
+    pymupdf = pytest.importorskip("pymupdf")
+    from armenian_ocr.export import export_pages
+
+    loaded = []
+
+    def images():  # as the web app loads them from disk
+        for _ in range(2):
+            loaded.append(1)
+            yield np.full((800, 1000, 3), 255, dtype=np.uint8)
+
+    export_pages([page, page], ["pdf"], tmp_path, stem="out", images=images())
+    assert len(loaded) == 2
+    with pymupdf.open(tmp_path / "out.pdf") as doc:
+        assert doc.page_count == 2
+
+    with pytest.raises(ValueError, match="same length"):
+        export_pages([page], ["pdf"], tmp_path, stem="bad", images=images())
+    assert not (tmp_path / "bad.pdf").exists()

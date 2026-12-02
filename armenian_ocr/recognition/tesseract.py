@@ -27,6 +27,7 @@ import numpy as np
 import pytesseract
 from PIL import Image
 
+from armenian_ocr._threads import reserve_torch_threads
 from armenian_ocr.types import Box, Line, Paragraph, Region, Word
 
 # page-segmentation mode for the full-page fallback region
@@ -80,7 +81,9 @@ class TesseractRecognizer:
         self.max_workers = max_workers or min(8, os.cpu_count() or 2)
 
         # keep each tesseract subprocess single-threaded; the pool already
-        # saturates the cores
+        # saturates the cores. The limit would also cap the layout model,
+        # whose threads are fixed first.
+        reserve_torch_threads()
         os.environ.setdefault("OMP_THREAD_LIMIT", "1")
 
     def _config(self, psm: int) -> str:

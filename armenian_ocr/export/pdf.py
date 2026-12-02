@@ -9,8 +9,9 @@ ligatures), Cyrillic and Latin; the font is subset before saving.
 
 from __future__ import annotations
 
+from itertools import zip_longest
 from pathlib import Path
-from typing import List, Union
+from typing import Iterable, Union
 
 import cv2
 import numpy as np
@@ -125,16 +126,20 @@ class SearchablePdf:
 
 
 def write_searchable_pdf(
-    pages: List[Page],
-    images: List[np.ndarray],
+    pages: Iterable[Page],
+    images: Iterable[np.ndarray],
     output_path: Union[str, Path],
     jpeg_quality: int = 85,
 ) -> None:
-    """Build a searchable PDF from OCR pages and their RGB page images."""
-    if len(pages) != len(images):
-        raise ValueError("pages and images must have the same length")
+    """Build a searchable PDF from OCR pages and their RGB page images.
 
+    ``images`` may be an iterator that loads them one at a time: each one
+    is compressed into the PDF as soon as it comes, so they are never all
+    in memory together.
+    """
     with SearchablePdf(jpeg_quality=jpeg_quality) as pdf:
-        for page, image in zip(pages, images):
+        for page, image in zip_longest(pages, images):
+            if page is None or image is None:
+                raise ValueError("pages and images must have the same length")
             pdf.add_page(page, image)
         pdf.save(output_path)

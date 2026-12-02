@@ -11,15 +11,17 @@ def cpu_share(jobs: int = 1) -> int:
 
 
 def reserve_torch_threads(jobs: int = 1) -> int:
-    """Fix the layout model's (torch) thread count before a recognizer is
-    built, and return it.
+    """Fix the layout model's (torch) thread count, and return it.
 
-    Building a recognizer changes what torch reads on first use: Paddle sets
-    ``OMP_NUM_THREADS=1`` when it is imported, and Tesseract sets
+    Loading Paddle or Tesseract changes what torch reads on first use: Paddle
+    sets ``OMP_NUM_THREADS=1`` when it is imported, and Tesseract sets
     ``OMP_THREAD_LIMIT=1`` for its subprocesses. Torch would then run the
     layout model on one core (DocLayout-YOLO on a large page: 2.2 s instead
-    of 1.4 s). Reading torch's own default now keeps it; with several jobs
-    it is shared between them.
+    of 1.4 s). The components that load them (the Paddle and Tesseract
+    recognizers, the PP-DocLayoutV3 layout) call this first, so the CLI,
+    the web app and pipelines assembled in Python, in any order, all keep
+    torch's own default; `hyocr --jobs N` calls it before them to share the
+    threads between its jobs.
 
     This also loads torch before Paddle: the other way round,
     DocLayout-YOLO crashes (segmentation fault, seen on Apple Silicon).

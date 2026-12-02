@@ -29,15 +29,16 @@ def export_pages(
     output_dir: Union[str, Path],
     stem: str,
     *,
-    images: Optional[List[np.ndarray]] = None,
+    images: Optional[Iterable[np.ndarray]] = None,
     source_name: Optional[str] = None,
     pdf: Optional["SearchablePdf"] = None,
 ) -> List[Path]:
     """Write the requested formats to {output_dir}/{stem}{ext}.
 
-    `pdf` needs either `images` (the RGB page images) or `pdf`, a
-    `SearchablePdf` the pages were already added to as they were processed,
-    which spares keeping every page image in memory.
+    `pdf` needs either `images`, the RGB page images (a list, or an
+    iterator that loads them one at a time, so that they are never all in
+    memory), or `pdf`, a `SearchablePdf` the pages were already added to as
+    they were processed.
 
     Each file is written under a temporary name and renamed once complete,
     so an interrupted run never leaves a truncated output behind.

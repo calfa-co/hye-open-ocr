@@ -337,11 +337,11 @@ async def download(job_id: str, format_name: str):
         from armenian_ocr.export import export_pages
 
         images = None
-        if format_name == "pdf":
-            images = [
+        if format_name == "pdf":  # loaded one at a time, as the CLI does
+            images = (
                 ocr_service.load_page_image(job, index)
                 for index in range(job.total_pages)
-            ]
+            )
         export_pages(
             job.pages,
             [format_name],

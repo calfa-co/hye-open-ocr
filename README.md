@@ -193,6 +193,22 @@ export_pages([page], ["txt", "alto", "pdf"], "output/", stem="page",
              images=[image], source_name="page.png")
 ```
 
+A folder, as `hyocr` processes it: images and PDFs found recursively, the
+tree mirrored in the output folder, each file's outputs written as soon as
+it is done, and the files already done skipped:
+
+```python
+from armenian_ocr import OcrPipeline
+from armenian_ocr.batch import collect_inputs, ocr_file
+
+pipeline = OcrPipeline()
+formats = ["txt", "alto"]
+for item in collect_inputs(["scans/"], "ocr/"):
+    if not item.done(formats):
+        result = ocr_file(pipeline, item, formats, dpi=300)
+        print(item.path, result.error or f"{result.pages} pages")
+```
+
 Without region detection (the equivalent of `--layout none`), e.g. with
 `paddle-calfa-small`:
 

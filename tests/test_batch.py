@@ -2,6 +2,7 @@
 fake pipeline (no model, no download)."""
 
 import json
+import os
 import sys
 import types
 from unittest import mock
@@ -232,6 +233,25 @@ def test_torch_threads_are_shared_between_jobs(monkeypatch):
     assert _threads.reserve_torch_threads() == 4
     assert _threads.reserve_torch_threads(3) == 1
     assert calls == [4, 1]
+
+
+def test_torch_threads_fixed_before_the_tesseract_limit(tmp_path, monkeypatch):
+    # OMP_THREAD_LIMIT=1, meant for the tesseract subprocesses, would also
+    # cap the layout model if torch had not started its threads yet
+    from armenian_ocr.recognition import tesseract
+
+    (tmp_path / "hye-calfa-n.traineddata").write_bytes(b"")
+    monkeypatch.setenv("OMP_THREAD_LIMIT", "0")  # restored afterwards
+    monkeypatch.delenv("OMP_THREAD_LIMIT")
+    seen = []
+    monkeypatch.setattr(
+        tesseract,
+        "reserve_torch_threads",
+        lambda: seen.append(os.environ.get("OMP_THREAD_LIMIT")),
+    )
+    tesseract.TesseractRecognizer(tessdata_dir=tmp_path)
+    assert seen == [None]
+    assert os.environ["OMP_THREAD_LIMIT"] == "1"
 
 
 def test_cpu_share(monkeypatch):

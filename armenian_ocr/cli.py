@@ -277,8 +277,9 @@ def build_pipeline(args, jobs: int = 1):
     from armenian_ocr._threads import cpu_share, reserve_torch_threads
     from armenian_ocr.pipeline import OcrPipeline
 
-    if args.layout in ("yolo", "paddle"):
-        # before the recognizer, which would leave the layout one core
+    if jobs > 1 and args.layout in ("yolo", "paddle"):
+        # the layout model's threads, shared between the jobs; the models
+        # then keep them (see armenian_ocr._threads)
         reserve_torch_threads(jobs)
 
     # Build the recognizer first so a misconfigured paddle engine fails fast

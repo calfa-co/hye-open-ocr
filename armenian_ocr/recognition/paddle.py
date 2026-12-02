@@ -42,6 +42,7 @@ from armenian_ocr._paddle_common import (
     iter_paddle_results,
     silence_paddle_logs,
 )
+from armenian_ocr._threads import reserve_torch_threads
 from armenian_ocr.types import Box, Line, Paragraph, Region, Word
 
 logger = logging.getLogger(__name__)
@@ -330,6 +331,8 @@ class PaddleRecognizer:
         if not have_custom and not allow_stock_fallback:
             raise RuntimeError(_MODEL_DOWNLOAD_FAILED)
 
+        # before Paddle loads, which would leave the layout model one core
+        reserve_torch_threads()
         try:
             from paddleocr import PaddleOCR
         except Exception as error:  # paddleocr / paddlepaddle missing
