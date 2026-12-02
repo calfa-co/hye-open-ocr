@@ -197,3 +197,6 @@ synthgen/assets/fonts/*.ttf
 synthgen/assets/fonts/*.otf
 synthgen/assets/fonts/*.otc
 !synthgen/assets/fonts/.gitkeep
+
+# scripts/bench_paddle.py results
+bench_paddle/

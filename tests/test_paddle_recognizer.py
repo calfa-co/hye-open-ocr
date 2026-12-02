@@ -175,23 +175,92 @@ def test_tiny_dir_at_v1_0_0():
     assert models._paddle_model_dir("small", "v1.1.0") == "small/inference"
 
 
-def test_onednn_off_by_default_env_opt_in(tmp_path, monkeypatch):
-    # oneDNN breaks PP-OCRv6 detection on x86 CPUs: it must be off unless
-    # explicitly requested.
+@pytest.mark.parametrize(
+    "machine, version, expected",
+    [
+        ("arm64", "3.3.1", False),  # Apple Silicon: Paddle has no oneDNN
+        ("x86_64", "3.2.2", True),  # Linux: 4-5x faster, same text
+        ("AMD64", "3.2.2", True),  # Windows
+        ("x86_64", "3.3.1", False),  # Paddle 3.3 breaks it: empty pages
+        ("AMD64", "3.3.0", False),
+        ("x86_64", "3.4.0", False),  # off until a fixed release is checked
+        ("x86_64", None, False),  # no CPU paddlepaddle (the GPU build)
+    ],
+)
+def test_onednn_on_by_default_where_it_works(
+    monkeypatch, machine, version, expected
+):
+    from importlib import metadata
+
+    from armenian_ocr.recognition import paddle as module
+
+    def installed(name):
+        assert name == "paddlepaddle"
+        if version is None:
+            raise metadata.PackageNotFoundError(name)
+        return version
+
+    monkeypatch.setattr(
+        module, "platform", types.SimpleNamespace(machine=lambda: machine)
+    )
+    monkeypatch.setattr(metadata, "version", installed)
+    assert module.default_enable_mkldnn() is expected
+
+
+def test_onednn_environment_and_argument_override_the_default(
+    tmp_path, monkeypatch
+):
+    from armenian_ocr.recognition import paddle as module
+
+    def enabled(default, **kwargs):
+        monkeypatch.setattr(module, "default_enable_mkldnn", lambda: default)
+        capture = {}
+        _recognizer({}, capture, rec_model_dir=str(tmp_path), **kwargs)
+        return capture["enable_mkldnn"]
+
     monkeypatch.delenv("ARMENIAN_OCR_PADDLE_MKLDNN", raising=False)
-    capture = {}
-    _recognizer({}, capture, rec_model_dir=str(tmp_path))
-    assert capture.get("enable_mkldnn") is False
+    assert enabled(True) is True
+    assert enabled(False) is False
 
+    monkeypatch.setenv("ARMENIAN_OCR_PADDLE_MKLDNN", "0")
+    assert enabled(True) is False
     monkeypatch.setenv("ARMENIAN_OCR_PADDLE_MKLDNN", "1")
+    assert enabled(False) is True
+    # an explicit argument wins over the environment
+    assert enabled(True, enable_mkldnn=False) is False
+
+
+@pytest.mark.parametrize(
+    "system, machine, expected",
+    [
+        ("darwin", "arm64", 1),  # measured 3.6x faster than PaddleOCR's 6
+        ("darwin", "x86_64", None),
+        ("linux", "x86_64", None),
+        ("win32", "AMD64", None),
+    ],
+)
+def test_lines_recognised_one_at_a_time_on_apple_silicon(
+    tmp_path, monkeypatch, system, machine, expected
+):
+    from armenian_ocr.recognition import paddle as module
+
+    monkeypatch.setattr(module, "sys", types.SimpleNamespace(platform=system))
+    monkeypatch.setattr(
+        module, "platform", types.SimpleNamespace(machine=lambda: machine)
+    )
     capture = {}
     _recognizer({}, capture, rec_model_dir=str(tmp_path))
-    assert capture.get("enable_mkldnn") is True
+    assert capture.get("text_recognition_batch_size") == expected
+    assert "cpu_threads" not in capture  # PaddleOCR's default
 
-    # an explicit argument wins over the environment
+
+def test_rec_batch_size_and_cpu_threads_pass_through(tmp_path):
     capture = {}
-    _recognizer({}, capture, rec_model_dir=str(tmp_path), enable_mkldnn=False)
-    assert capture.get("enable_mkldnn") is False
+    _recognizer(
+        {}, capture, rec_model_dir=str(tmp_path), rec_batch_size=6, cpu_threads=2
+    )
+    assert capture["text_recognition_batch_size"] == 6
+    assert capture["cpu_threads"] == 2
 
 
 def test_predict_failure_logged_once_then_summarised(tmp_path, caplog):
@@ -216,3 +285,17 @@ def test_predict_failure_logged_once_then_summarised(tmp_path, caplog):
     assert warnings[0].exc_info is not None
     assert "onednn: not support" in warnings[0].getMessage()
     assert "2/2 regions" in warnings[1].getMessage()
+
+
+def test_torch_threads_fixed_before_paddle_loads(tmp_path, monkeypatch):
+    # Paddle sets OMP_NUM_THREADS=1 when it loads, which would leave the
+    # layout model one core however the pipeline is assembled
+    from armenian_ocr.recognition import paddle as module
+
+    capture, seen = {}, []
+    monkeypatch.setattr(
+        module, "reserve_torch_threads", lambda: seen.append(dict(capture))
+    )
+    _recognizer({}, capture, rec_model_dir=str(tmp_path))
+    assert seen == [{}]  # once, before PaddleOCR was built
+    assert capture

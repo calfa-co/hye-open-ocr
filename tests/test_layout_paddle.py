@@ -130,3 +130,20 @@ def test_missing_paddle_raises_runtimeerror():
 
         with pytest.raises(RuntimeError):
             PaddleDocLayoutDetector()
+
+
+def test_torch_threads_fixed_before_paddle_loads(monkeypatch):
+    import importlib
+
+    # the module in sys.modules, the one _detector imports (the tests above
+    # import it inside mock.patch.dict, which drops it afterwards)
+    layout_paddle = importlib.import_module("armenian_ocr.layout_paddle")
+    capture, seen = {}, []
+    monkeypatch.setattr(
+        layout_paddle,
+        "reserve_torch_threads",
+        lambda: seen.append(dict(capture)),
+    )
+    _detector(BOXES, capture)
+    assert seen == [{}]  # once, before the model was created
+    assert capture

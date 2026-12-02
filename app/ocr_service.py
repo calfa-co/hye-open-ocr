@@ -83,9 +83,6 @@ def _build_layout_engine(layout: str, reading_order: str, conf=None):
 
         return FullPageLayoutEngine()
 
-    import torch
-
-    torch.set_num_threads(max(1, (torch.get_num_threads() or 2)))
     if layout == "paddle":
         from armenian_ocr.layout_paddle import PaddleDocLayoutEngine
 

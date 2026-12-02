@@ -102,10 +102,12 @@ you need:
   `--recognizer paddle-small` (`paddle-calfa-small`) and `--layout paddle`
   (PP-DocLayoutV3). Installs `paddleocr` + `paddlepaddle`
   (CPU wheel; GPU users install `paddlepaddle-gpu` instead).
-  Paddle's oneDNN CPU acceleration is off by default: on x86 CPUs it makes
-  the PP-OCRv6 text detection fail on every region (empty output). Set
-  `ARMENIAN_OCR_PADDLE_MKLDNN=1` to opt back in on a Paddle build where it
-  works.
+  On Windows and Linux PCs (x86) it installs Paddle 3.2.2 and turns on its
+  oneDNN acceleration, which reads pages 4 to 5 times faster for the same
+  text. Paddle 3.3.0 and 3.3.1 break oneDNN (every region comes out empty),
+  so it stays off with them; `ARMENIAN_OCR_PADDLE_MKLDNN=0` or `1` forces
+  it off or on. Apple Silicon Macs have no oneDNN: there the text lines are
+  recognised one at a time rather than 6 at a time, about 3.5 times faster.
 - **`app`**, the optional web app (FastAPI + uvicorn).
 
 ## Command-line interface
@@ -116,6 +118,27 @@ scripting.
 ```shell
 hyocr document.pdf --layout yolo --recognizer paddle-tiny -f pdf -o output/
 ```
+
+Give it several files or a folder to process a whole batch; the models are
+loaded once:
+
+```shell
+hyocr scans/ --layout paddle --recognizer paddle-tiny -f txt,alto -o ocr/ --jobs 3
+```
+
+- A folder is searched recursively for images and PDFs, and its tree is
+  mirrored in the output directory.
+- Each file's outputs are written as soon as it is done. A batch skips the
+  files whose outputs already exist, so running the same command again
+  resumes an interrupted batch (`--overwrite` redoes them). A file that
+  fails is reported and the batch carries on.
+- `-j, --jobs N` OCRs N files at a time, each in its own process with its
+  own copy of the models: count 2 to 3 GB of memory per job with the Paddle
+  recognizers. On an 8-core Apple Silicon Mac, 3 jobs OCR large newspaper
+  pages with `paddle-tiny` about twice as fast as one; more jobs add little.
+  Tesseract, and Paddle on Windows and Linux (oneDNN), already use several
+  cores, so jobs help them less. The files are shared between the jobs, not
+  the pages of one PDF.
 
 Useful options:
 
@@ -168,6 +191,22 @@ page = pipeline.process_image(image)
 print(page.text)  # reading order
 export_pages([page], ["txt", "alto", "pdf"], "output/", stem="page",
              images=[image], source_name="page.png")
+```
+
+A folder, as `hyocr` processes it: images and PDFs found recursively, the
+tree mirrored in the output folder, each file's outputs written as soon as
+it is done, and the files already done skipped:
+
+```python
+from armenian_ocr import OcrPipeline
+from armenian_ocr.batch import collect_inputs, ocr_file
+
+pipeline = OcrPipeline()
+formats = ["txt", "alto"]
+for item in collect_inputs(["scans/"], "ocr/"):
+    if not item.done(formats):
+        result = ocr_file(pipeline, item, formats, dpi=300)
+        print(item.path, result.error or f"{result.pages} pages")
 ```
 
 Without region detection (the equivalent of `--layout none`), e.g. with

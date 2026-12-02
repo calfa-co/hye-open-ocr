@@ -53,7 +53,12 @@ paddle = [
     # need a recent PaddleOCR/PaddleX. CPU wheel: `pip install paddlepaddle`
     # (GPU users install paddlepaddle-gpu instead).
     "paddleocr>=3.7",
-    "paddlepaddle>=3.2",
+    # x86 (Windows, Linux): 3.2.2, the newest Paddle whose oneDNN runs the
+    # PP-OCRv6 text detection (3.3.0 and 3.3.1 fail, PaddlePaddle/Paddle
+    # #77340); with oneDNN it reads pages 4-5x faster, see
+    # armenian_ocr/recognition/paddle.py. Apple Silicon has no oneDNN.
+    "paddlepaddle==3.2.2; platform_machine == 'x86_64' or platform_machine == 'AMD64'",
+    "paddlepaddle>=3.2; platform_machine != 'x86_64' and platform_machine != 'AMD64'",
     # PP-DocLayoutV3 runs through PaddleX's layout_analysis predictor, which
     # loads the model with transformers (torch) — hence these two.
     "transformers>=4.51",

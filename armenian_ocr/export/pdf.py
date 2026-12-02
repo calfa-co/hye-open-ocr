@@ -9,8 +9,9 @@ ligatures), Cyrillic and Latin; the font is subset before saving.
 
 from __future__ import annotations
 
+from itertools import zip_longest
 from pathlib import Path
-from typing import List, Union
+from typing import Iterable, Union
 
 import cv2
 import numpy as np
@@ -21,30 +22,38 @@ from armenian_ocr.types import Page
 _FONT_FILE = str(Path(__file__).parent / "fonts" / "DejaVuSans.ttf")
 
 
-def write_searchable_pdf(
-    pages: List[Page],
-    images: List[np.ndarray],
-    output_path: Union[str, Path],
-    jpeg_quality: int = 85,
-) -> None:
-    """Build a searchable PDF from OCR pages and their RGB page images."""
-    if len(pages) != len(images):
-        raise ValueError("pages and images must have the same length")
+class SearchablePdf:
+    """A searchable PDF built one page at a time.
 
-    font = pymupdf.Font(fontfile=_FONT_FILE)
-    doc = pymupdf.open()
+    Each page image is JPEG-encoded as soon as it is added, so a long
+    document never holds its raw page bitmaps in memory (a 300 dpi A4 page
+    is 26 MB as a bitmap, a small fraction of that as JPEG). Add the pages
+    in order with `add_page`, then `save`; `close` (or a ``with`` block)
+    releases the document.
+    """
 
-    for page, image in zip(pages, images):
+    def __init__(self, jpeg_quality: int = 85):
+        self.jpeg_quality = jpeg_quality
+        self._font = pymupdf.Font(fontfile=_FONT_FILE)
+        self._doc = pymupdf.open()
+
+    @property
+    def page_count(self) -> int:
+        return self._doc.page_count
+
+    def add_page(self, page: Page, image: np.ndarray) -> None:
+        """Append one OCR page with its RGB page image."""
+        font = self._font
         dpi = page.dpi or 300
         scale = 72 / dpi
-        pdf_page = doc.new_page(
+        pdf_page = self._doc.new_page(
             width=page.width * scale, height=page.height * scale
         )
 
         ok, encoded = cv2.imencode(
             ".jpg",
             cv2.cvtColor(image, cv2.COLOR_RGB2BGR),
-            [cv2.IMWRITE_JPEG_QUALITY, jpeg_quality],
+            [cv2.IMWRITE_JPEG_QUALITY, self.jpeg_quality],
         )
         if not ok:
             raise RuntimeError("failed to encode page image")
@@ -99,9 +108,38 @@ def write_searchable_pdf(
         )
         footer.write_text(pdf_page)  # visible (default render mode)
 
-    try:
-        doc.subset_fonts()  # needs fonttools; shrinks the embedded font
-    except Exception:
-        pass
-    doc.save(str(output_path), garbage=3, deflate=True)
-    doc.close()
+    def save(self, output_path: Union[str, Path]) -> None:
+        try:
+            self._doc.subset_fonts()  # needs fonttools; shrinks the font
+        except Exception:
+            pass
+        self._doc.save(str(output_path), garbage=3, deflate=True)
+
+    def close(self) -> None:
+        self._doc.close()
+
+    def __enter__(self) -> "SearchablePdf":
+        return self
+
+    def __exit__(self, *exc_info) -> None:
+        self.close()
+
+
+def write_searchable_pdf(
+    pages: Iterable[Page],
+    images: Iterable[np.ndarray],
+    output_path: Union[str, Path],
+    jpeg_quality: int = 85,
+) -> None:
+    """Build a searchable PDF from OCR pages and their RGB page images.
+
+    ``images`` may be an iterator that loads them one at a time: each one
+    is compressed into the PDF as soon as it comes, so they are never all
+    in memory together.
+    """
+    with SearchablePdf(jpeg_quality=jpeg_quality) as pdf:
+        for page, image in zip_longest(pages, images):
+            if page is None or image is None:
+                raise ValueError("pages and images must have the same length")
+            pdf.add_page(page, image)
+        pdf.save(output_path)
