@@ -176,7 +176,7 @@ async def create_job(
             422,
             "recognizer_unavailable",
             "PaddleOCR backend not installed, install the paddle extra "
-            "(pip install \"hye-open-ocr[paddle]\"). The paddle-calfa "
+            "(uv sync --extra paddle --extra app). The paddle-calfa "
             "models themselves are downloaded automatically.",
         )
 

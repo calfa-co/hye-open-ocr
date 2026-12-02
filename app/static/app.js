@@ -601,7 +601,7 @@ function applyEngineAvailability(engines, layouts) {
       if (desc) {
         desc.textContent = available
           ? "PP-OCRv6 model · Classical, Western & Eastern Armenian"
-          : "Install the paddle extra to enable (pip install '.[paddle]')";
+          : "Install the paddle extra to enable (uv sync --extra paddle --extra app)";
       }
     }
   }

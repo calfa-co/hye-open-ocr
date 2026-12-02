@@ -81,20 +81,36 @@ models. See their respective repositories for instructions. In every case the
 
 ## Installation
 
-Requires Python ≥ 3.10 and the [Tesseract](https://tesseract-ocr.github.io/)
-binary (`brew install tesseract` / `apt-get install tesseract-ocr`).
+The install uses [uv](https://docs.astral.sh/uv/), which also fetches the
+right Python (3.12, set in `.python-version`). Install uv once per machine:
 
 ```shell
-python3 -m venv ocr
-source ocr/bin/activate
+# macOS and Linux
+curl -LsSf https://astral.sh/uv/install.sh | sh
+
+# Windows (PowerShell)
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+
+You also need the [Tesseract](https://tesseract-ocr.github.io/) binary
+(`brew install tesseract` / `apt-get install tesseract-ocr`). Then:
+
+```shell
 git clone https://github.com/calfa-co/hye-open-ocr.git
 cd hye-open-ocr
 
 # full install (recommended): Tesseract + Paddle models + web app
-pip install ".[paddle,app]"
+uv sync --extra paddle --extra app
 ```
 
-The base install (`pip install .`) covers the default pipeline,
+`uv sync` installs into `.venv` the versions tested together, pinned in
+`uv.lock`. From this folder, put `uv run` in front of the commands below
+(`uv run hyocr …`, `uv run python my_script.py`), or activate the
+environment once per terminal (`source .venv/bin/activate`, on Windows
+`.venv\Scripts\activate`) and type them as shown. To update, `git pull` then
+the same `uv sync` command: a `uv sync` without the extras removes them.
+
+The base install (`uv sync`) covers the default pipeline,
 DocLayout-YOLO layout + the `hye-calfa-n` Tesseract recognizer. Add the extras
 you need:
 
@@ -233,11 +249,11 @@ your own documents before running a batch through `hyocr`.
 
 ![The web app: layout and recognition options, region overlay and transcription](docs/webapp.jpg)
 
-Run it locally:
+Run it locally, from the `hye-open-ocr` folder after the full install (the
+`app` extra):
 
 ```shell
-pip install ".[app]"
-uvicorn app.main:app --port 7860   # then open http://localhost:7860
+uv run uvicorn app.main:app --port 7860   # then open http://localhost:7860
 ```
 
 Set `ARMENIAN_OCR_LOG_LEVEL=DEBUG` to get the same per-region inference logs
@@ -246,7 +262,7 @@ as `hyocr -vv` in the server output.
 ## Tests
 
 ```shell
-pytest                 # unit tests (no models needed)
+uv run --extra dev pytest   # unit tests (no models needed)
 ```
 
 ## Credits & links
