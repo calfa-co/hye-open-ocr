@@ -323,11 +323,13 @@
             <h3>Command-line interface</h3>
             <p>The same pipeline ships as the <code>hyocr</code> CLI — ideal for batch &amp; scripting.</p>
             <h4>Install</h4>
-            <pre class="cli-block"><code># from a local clone
-pip install .
+            <pre class="cli-block"><code># with uv (https://docs.astral.sh/uv/), see the README
+git clone https://github.com/calfa-co/hye-open-ocr.git
+cd hye-open-ocr
+uv sync --extra paddle --extra app
 
-# or straight from the repo
-pip install "hye-open-ocr @ git+https://github.com/calfa-co/hye-open-ocr"</code></pre>
+# then, from this folder: uv run hyocr …
+# (or activate .venv and type hyocr)</code></pre>
             <h4>Usage</h4>
             <pre class="cli-block"><code># recommended: YOLO layout + Paddle recognizer, searchable PDF
 hyocr document.pdf --layout yolo --recognizer paddle-tiny -f pdf -o output/

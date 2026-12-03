@@ -81,20 +81,36 @@ models. See their respective repositories for instructions. In every case the
 
 ## Installation
 
-Requires Python ≥ 3.10 and the [Tesseract](https://tesseract-ocr.github.io/)
-binary (`brew install tesseract` / `apt-get install tesseract-ocr`).
+The install uses [uv](https://docs.astral.sh/uv/), which also fetches the
+right Python (3.12, set in `.python-version`). Install uv once per machine:
 
 ```shell
-python3 -m venv ocr
-source ocr/bin/activate
+# macOS and Linux
+curl -LsSf https://astral.sh/uv/install.sh | sh
+
+# Windows (PowerShell)
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+
+You also need the [Tesseract](https://tesseract-ocr.github.io/) binary
+(`brew install tesseract` / `apt-get install tesseract-ocr`). Then:
+
+```shell
 git clone https://github.com/calfa-co/hye-open-ocr.git
 cd hye-open-ocr
 
 # full install (recommended): Tesseract + Paddle models + web app
-pip install ".[paddle,app]"
+uv sync --extra paddle --extra app
 ```
 
-The base install (`pip install .`) covers the default pipeline,
+`uv sync` installs into `.venv` the versions tested together, pinned in
+`uv.lock`. From this folder, put `uv run` in front of the commands below
+(`uv run hyocr …`, `uv run python my_script.py`), or activate the
+environment once per terminal (`source .venv/bin/activate`, on Windows
+`.venv\Scripts\activate`) and type them as shown. To update, `git pull` then
+the same `uv sync` command: a `uv sync` without the extras removes them.
+
+The base install (`uv sync`) covers the default pipeline,
 DocLayout-YOLO layout + the `hye-calfa-n` Tesseract recognizer. Add the extras
 you need:
 
@@ -109,6 +125,22 @@ you need:
   it off or on. Apple Silicon Macs have no oneDNN: there the text lines are
   recognised one at a time rather than 6 at a time, about 3.5 times faster.
 - **`app`**, the optional web app (FastAPI + uvicorn).
+
+Without uv, pip can install the same versions from `requirements.txt`,
+generated from `uv.lock` (full install). It needs your own Python 3.10 to
+3.13, 3.12 recommended (Paddle has no wheels for 3.14):
+
+```shell
+git clone https://github.com/calfa-co/hye-open-ocr.git
+cd hye-open-ocr
+python3.12 -m venv .venv           # Windows: py -3.12 -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install --no-deps -r requirements.txt
+```
+
+Keep `--no-deps`: without it pip adds two other OpenCV builds that overwrite
+the one PaddleX needs (see `[tool.uv]` in `pyproject.toml`). To update,
+`git pull` then the same `pip install` line.
 
 ## Command-line interface
 
@@ -233,11 +265,11 @@ your own documents before running a batch through `hyocr`.
 
 ![The web app: layout and recognition options, region overlay and transcription](docs/webapp.jpg)
 
-Run it locally:
+Run it locally, from the `hye-open-ocr` folder after the full install (the
+`app` extra):
 
 ```shell
-pip install ".[app]"
-uvicorn app.main:app --port 7860   # then open http://localhost:7860
+uv run uvicorn app.main:app --port 7860   # then open http://localhost:7860
 ```
 
 Set `ARMENIAN_OCR_LOG_LEVEL=DEBUG` to get the same per-region inference logs
@@ -246,7 +278,7 @@ as `hyocr -vv` in the server output.
 ## Tests
 
 ```shell
-pytest                 # unit tests (no models needed)
+uv run --extra dev pytest   # unit tests (no models needed)
 ```
 
 ## Credits & links

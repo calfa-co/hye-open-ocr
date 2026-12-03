@@ -64,7 +64,7 @@ class JobStore:
     def __init__(self):
         self._jobs: Dict[str, Job] = {}
         self._lock = threading.Lock()
-        # one worker == one OCR job at a time on the small CPU Space
+        # one worker == one OCR job at a time
         self.executor = ThreadPoolExecutor(max_workers=1)
 
     def create(

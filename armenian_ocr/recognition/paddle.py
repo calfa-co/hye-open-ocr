@@ -171,7 +171,7 @@ DEFAULT_STOCK_REC = "PP-OCRv5_mobile_rec"
 # extra; without it the recognizer cannot be built.
 _BACKEND_MISSING = (
     "PaddleOCR backend not installed — install the paddle extra: "
-    "pip install \"hye-open-ocr[paddle]\" (installs paddleocr + paddlepaddle; "
+    "uv sync --extra paddle --extra app (installs paddleocr + paddlepaddle; "
     "GPU users install paddlepaddle-gpu instead)."
 )
 # The paddle-calfa-tiny model auto-downloads from github.com/calfa-co/hye-paddle;

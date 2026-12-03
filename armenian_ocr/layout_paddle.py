@@ -53,8 +53,9 @@ NON_TEXT_LABELS = frozenset(
 
 _UNAVAILABLE = (
     "PP-DocLayoutV3 layout engine not available — install the paddle extra "
-    "(pip install '.[paddle]') so PaddleX/transformers can load PP-DocLayoutV3, "
-    "or set ARMENIAN_OCR_PADDLE_LAYOUT_DIR to a local model directory"
+    "(uv sync --extra paddle --extra app) so PaddleX/transformers can load "
+    "PP-DocLayoutV3, or set ARMENIAN_OCR_PADDLE_LAYOUT_DIR to a local model "
+    "directory"
 )
 
 
