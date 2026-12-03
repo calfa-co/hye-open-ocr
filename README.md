@@ -126,6 +126,22 @@ you need:
   recognised one at a time rather than 6 at a time, about 3.5 times faster.
 - **`app`**, the optional web app (FastAPI + uvicorn).
 
+Without uv, pip can install the same versions from `requirements.txt`,
+generated from `uv.lock` (full install). It needs your own Python 3.10 to
+3.13, 3.12 recommended (Paddle has no wheels for 3.14):
+
+```shell
+git clone https://github.com/calfa-co/hye-open-ocr.git
+cd hye-open-ocr
+python3.12 -m venv .venv           # Windows: py -3.12 -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install --no-deps -r requirements.txt
+```
+
+Keep `--no-deps`: without it pip adds two other OpenCV builds that overwrite
+the one PaddleX needs (see `[tool.uv]` in `pyproject.toml`). To update,
+`git pull` then the same `pip install` line.
+
 ## Command-line interface
 
 `hyocr` is the primary way to run the pipeline, ideal for batch processing and
