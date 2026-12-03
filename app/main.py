@@ -1,4 +1,4 @@
-"""FastAPI app for the Armenian OCR HuggingFace Space.
+"""FastAPI web app for Armenian OCR.
 
 Single-worker only: jobs are stored in process memory (see app/jobs.py).
 """

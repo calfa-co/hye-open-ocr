@@ -30,9 +30,8 @@ ENV_PADDLE_REC_DIR = "ARMENIAN_OCR_PADDLE_REC_DIR"
 ENV_YOLO_WEIGHTS = "ARMENIAN_OCR_YOLO_WEIGHTS"
 ENV_TESSERACT_VERSION = "ARMENIAN_OCR_TESSERACT_VERSION"
 ENV_PADDLE_VERSION = "ARMENIAN_OCR_PADDLE_VERSION"
-# Where to fetch the Calfa models from: "github" (default) or "hf". The HF
-# mirrors live under the calfa-ai org; the HuggingFace Space sets this to "hf"
-# so it pulls within the Hub instead of GitHub.
+# Where to fetch the Calfa models from: "github" (default) or "hf", the
+# HuggingFace mirrors under the calfa-ai org.
 ENV_MODELS_SOURCE = "ARMENIAN_OCR_MODELS_SOURCE"
 
 # Calfa-trained models, published both as public GitHub repos under calfa-co
