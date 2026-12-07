@@ -65,7 +65,7 @@ def draw_regions(
         x1, y1, x2, y2 = region.box
         centers.append(((x1 + x2) // 2, (y1 + y2) // 2))
         color = color_for(region.label)
-        # a tight layout polygon (PP-DocLayoutV3) hugs skewed/curved blocks;
+        # a tight layout polygon (PP-DocLayoutV3/V4) hugs skewed/curved blocks;
         # fall back to the axis-aligned box when there is none.
         poly = getattr(region, "poly", None)
         if poly and len(poly) >= 3:

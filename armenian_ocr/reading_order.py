@@ -23,7 +23,7 @@ from armenian_ocr.types import Box, Region
 
 # Non-body "furniture" (page numbers, running headers/footers, side notes)
 # read after the main content. DocLayout-YOLO tags these `abandon` (matched by
-# substring below); PP-DocLayoutV3 uses explicit class names, listed here so
+# substring below); PP-DocLayoutV3/V4 use explicit class names, listed here so
 # the same X-Y-cut rule sinks them without relabelling. A detector that emits
 # none of these (e.g. YOLO) is unaffected.
 FURNITURE_LABELS = frozenset(
@@ -223,7 +223,7 @@ def order_regions(
     produces (where a plain empty-gap cut fails).
 
     Regions whose label marks them as non-body furniture — the label contains
-    "abandon" (DocLayout-YOLO) or is in ``furniture_labels`` (PP-DocLayoutV3's
+    "abandon" (DocLayout-YOLO) or is in ``furniture_labels`` (PP-DocLayoutV3/V4's
     header / footer / page_number / aside_text) — are moved to the end, since
     they are read after the main content.
     """
@@ -271,7 +271,7 @@ def _native(
     """Identity: keep the detector's own (native) reading order.
 
     Only meaningful for a detector that emits regions already ordered (e.g.
-    PP-DocLayoutV3's pointer network); for others it is a no-op.
+    PP-DocLayoutV3/V4); for others it is a no-op.
     """
     return list(regions)
 

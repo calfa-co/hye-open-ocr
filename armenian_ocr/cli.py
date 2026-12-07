@@ -39,8 +39,8 @@ def build_parser() -> argparse.ArgumentParser:
         prog="hyocr",
         description=(
             "Open OCR for Armenian documents (Classical / Western / Eastern). "
-            "Pick a generic layout detector (--layout yolo|paddle, or none "
-            "for the whole page as one region) and an open "
+            "Pick a generic layout detector (--layout yolo|paddle|paddle-v4, "
+            "or none for the whole page as one region) and an open "
             "recognizer (--recognizer tesseract|paddle-tiny|paddle-small); or "
             "use --compare to render layout + reading-order overlays without "
             "running OCR. "
@@ -83,21 +83,24 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--layout",
-        choices=("yolo", "paddle", "none"),
+        choices=("yolo", "paddle", "paddle-v4", "none"),
         default=None,
         help="Layout (region) detector — REQUIRED for OCR, no default. "
-        "Third-party generic models: 'yolo' (DocLayout-YOLO, fast) or 'paddle' "
+        "Third-party generic models: 'yolo' (DocLayout-YOLO, fast), 'paddle' "
         "(PP-DocLayoutV3, tight polygons on degraded scans, needs the paddle "
-        "extra); or 'none': no region detection, the whole page is one "
-        "region and the recognizer segments the lines itself (paddle text "
-        "detection, or Tesseract --psm 3). Not needed with --compare.",
+        "extra) or 'paddle-v4' (PP-DocLayoutV4, its successor: one "
+        "quadrilateral per region, needs the paddle extra); or 'none': no "
+        "region detection, the whole page is one region and the recognizer "
+        "segments the lines itself (paddle text detection, or Tesseract "
+        "--psm 3). Not needed with --compare.",
     )
     parser.add_argument(
         "--reading-order",
         choices=("xycut", "native"),
         default="xycut",
         help="Reading-order strategy: 'xycut' (recursive X-Y cut, default) "
-        "or 'native' (PP-DocLayoutV3's own order; --layout paddle only).",
+        "or 'native' (the PP-DocLayout model's own order; --layout paddle "
+        "or paddle-v4 only).",
     )
     parser.add_argument(
         "--recognizer",
@@ -145,8 +148,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--paddle-layout-dir",
         default=None,
-        help="Local PP-DocLayoutV3 model directory (skips auto-download; "
-        "or set ARMENIAN_OCR_PADDLE_LAYOUT_DIR).",
+        help="Local model directory of the --layout paddle (PP-DocLayoutV3) "
+        "or paddle-v4 (PP-DocLayoutV4) model (skips auto-download; or set "
+        "ARMENIAN_OCR_PADDLE_LAYOUT_DIR, ARMENIAN_OCR_PADDLE_LAYOUT_V4_DIR "
+        "for V4).",
     )
     parser.add_argument(
         "--paddle-rec-dir",
@@ -222,14 +227,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     compare.add_argument(
         "--detectors",
-        default="yolo,paddle",
-        help="Comma-separated detectors to compare (default: yolo,paddle).",
+        default="yolo,paddle,paddle-v4",
+        help="Comma-separated detectors to compare "
+        "(default: yolo,paddle,paddle-v4).",
     )
     compare.add_argument(
         "--orders",
         default="xycut,native",
         help="Comma-separated reading orders to compare "
-        "(default: xycut,native; native applies to paddle only).",
+        "(default: xycut,native; native applies to paddle and paddle-v4 "
+        "only).",
     )
     return parser
 
@@ -277,7 +284,7 @@ def build_pipeline(args, jobs: int = 1):
     from armenian_ocr._threads import cpu_share, reserve_torch_threads
     from armenian_ocr.pipeline import OcrPipeline
 
-    if jobs > 1 and args.layout in ("yolo", "paddle"):
+    if jobs > 1 and args.layout in ("yolo", "paddle", "paddle-v4"):
         # the layout model's threads, shared between the jobs; the models
         # then keep them (see armenian_ocr._threads)
         reserve_torch_threads(jobs)
@@ -334,11 +341,15 @@ def build_pipeline(args, jobs: int = 1):
         from armenian_ocr.layout_none import FullPageLayoutEngine
 
         engine = FullPageLayoutEngine()
-    elif args.layout == "paddle":
-        from armenian_ocr.layout_paddle import PaddleDocLayoutEngine
+    elif args.layout in ("paddle", "paddle-v4"):
+        from armenian_ocr.layout_paddle import (
+            LAYOUT_MODELS,
+            PaddleDocLayoutEngine,
+        )
 
         try:
             engine = PaddleDocLayoutEngine(
+                model_name=LAYOUT_MODELS[args.layout],
                 model_dir=args.paddle_layout_dir,
                 device=args.device,
                 reading_order=args.reading_order,
@@ -468,15 +479,18 @@ def main(argv=None) -> int:
     # --- OCR path ---
     if args.layout is None:
         print(
-            "error: --layout {yolo,paddle,none} is required for OCR "
+            "error: --layout {yolo,paddle,paddle-v4,none} is required for OCR "
             "(or use --compare)",
             file=sys.stderr,
         )
         return 1
-    if args.reading_order == "native" and args.layout != "paddle":
+    if args.reading_order == "native" and args.layout not in (
+        "paddle",
+        "paddle-v4",
+    ):
         print(
             "error: --reading-order native is only valid with "
-            "--layout paddle",
+            "--layout paddle or paddle-v4",
             file=sys.stderr,
         )
         return 1

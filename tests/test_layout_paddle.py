@@ -2,10 +2,11 @@
 
 No PaddlePaddle/transformers install and no model download: `paddlex` is faked
 in sys.modules so `create_model(...).predict(...)` returns canned
-PP-DocLayoutV3-shaped results (boxes with coordinate / order / polygon_points).
-Covers box parsing/filtering/clipping, polygon capture, native reading-order
-sort, the device cuda→gpu translation, the whole-page fallback, and the
-missing-backend RuntimeError.
+PP-DocLayoutV3-shaped results (boxes with coordinate / order / polygon_points)
+or PP-DocLayoutV4-shaped ones (a quad instead of the polygon).
+Covers box parsing/filtering/clipping, polygon and quad capture, native
+reading-order sort, the device cuda→gpu translation, the whole-page fallback,
+the missing-backend RuntimeError, and the V4 model selection.
 """
 
 import sys
@@ -130,6 +131,86 @@ def test_missing_paddle_raises_runtimeerror():
 
         with pytest.raises(RuntimeError):
             PaddleDocLayoutDetector()
+
+
+# PaddleX 3.8 returns a PP-DocLayoutV4 box with its four corners as `quad`
+# (and no `polygon_points`); the last corner here is off the page.
+BOXES_V4 = [
+    {"cls_id": 22, "label": "text", "score": 0.9,
+     "coordinate": [50, 100, 450, 480], "order": 2,
+     "quad": [[50.4, 100.0], [450.0, 104.6], [448.0, 480.0], [-3.0, 478.0]]},
+    {"cls_id": 17, "label": "paragraph_title", "score": 0.85,
+     "coordinate": [60, 70, 450, 95], "order": 1,
+     "quad": [[60.0, 70.0], [450.0, 71.0], [449.0, 95.0], [61.0, 94.0]]},
+    {"cls_id": 14, "label": "image", "score": 0.95,
+     "coordinate": [500, 100, 900, 480], "order": None,
+     "quad": [[500.0, 100.0], [900.0, 100.0], [900.0, 480.0], [500.0, 480.0]]},
+]
+
+
+def test_v4_quad_becomes_the_region_polygon():
+    capture = {}
+    detector = _detector(BOXES_V4, capture, model_name="PP-DocLayoutV4")
+    regions = detector.detect(np.zeros((1000, 1000, 3), dtype=np.uint8))
+
+    assert capture["model_name"] == "PP-DocLayoutV4"
+    assert [r.label for r in regions] == ["paragraph_title", "text"]
+    text = regions[1]
+    # rounded to int page coords and clipped to the page
+    assert text.poly == [[50, 100], [450, 105], [448, 480], [0, 478]]
+    assert text.box == (50, 100, 450, 480)
+    assert text.score == 0.9
+
+
+def test_each_model_has_its_own_model_dir_variable(monkeypatch, tmp_path):
+    v3_dir, v4_dir = tmp_path / "v3", tmp_path / "v4"
+    monkeypatch.setenv("ARMENIAN_OCR_PADDLE_LAYOUT_DIR", str(v3_dir))
+    monkeypatch.setenv("ARMENIAN_OCR_PADDLE_LAYOUT_V4_DIR", str(v4_dir))
+
+    v3, v4 = {}, {}
+    _detector(BOXES, v3)
+    _detector(BOXES_V4, v4, model_name="PP-DocLayoutV4")
+    assert v3["model_dir"] == str(v3_dir)
+    assert v4["model_dir"] == str(v4_dir)
+
+
+def test_unavailable_message_names_the_model():
+    empty = types.ModuleType("paddlex")
+    with mock.patch.dict(sys.modules, {"paddlex": empty}):
+        from armenian_ocr.layout_paddle import PaddleDocLayoutDetector
+
+        with pytest.raises(RuntimeError, match="PP-DocLayoutV4") as error:
+            PaddleDocLayoutDetector(model_name="PP-DocLayoutV4")
+    assert "ARMENIAN_OCR_PADDLE_LAYOUT_V4_DIR" in str(error.value)
+
+
+def test_cli_layout_paddle_v4_builds_the_v4_engine(tmp_path, monkeypatch):
+    from armenian_ocr.cli import build_parser, build_pipeline
+
+    (tmp_path / "hye-calfa-n.traineddata").write_bytes(b"")
+    args = build_parser().parse_args(
+        [
+            "page.png",
+            "--layout",
+            "paddle-v4",
+            "--reading-order",
+            "native",
+            "--tessdata-dir",
+            str(tmp_path),
+        ]
+    )
+    capture = {}
+    monkeypatch.setitem(
+        sys.modules, "paddlex", _fake_paddlex(BOXES_V4, capture)
+    )
+    pipeline = build_pipeline(args)
+    regions = pipeline.layout_engine.analyze(
+        np.zeros((1000, 1000, 3), dtype=np.uint8)
+    )
+
+    assert capture["model_name"] == "PP-DocLayoutV4"
+    assert pipeline.layout_engine.reading_order == "native"
+    assert [r.label for r in regions] == ["paragraph_title", "text"]
 
 
 def test_torch_threads_fixed_before_paddle_loads(monkeypatch):

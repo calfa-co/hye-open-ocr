@@ -18,7 +18,7 @@ def reserve_torch_threads(jobs: int = 1) -> int:
     ``OMP_THREAD_LIMIT=1`` for its subprocesses. Torch would then run the
     layout model on one core (DocLayout-YOLO on a large page: 2.2 s instead
     of 1.4 s). The components that load them (the Paddle and Tesseract
-    recognizers, the PP-DocLayoutV3 layout) call this first, so the CLI,
+    recognizers, the PP-DocLayoutV3/V4 layouts) call this first, so the CLI,
     the web app and pipelines assembled in Python, in any order, all keep
     torch's own default; `hyocr --jobs N` calls it before them to share the
     threads between its jobs.
