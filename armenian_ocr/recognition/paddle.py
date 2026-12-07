@@ -59,7 +59,7 @@ ENV_STOCK_REC_NAME = "ARMENIAN_OCR_PADDLE_STOCK_REC"
 ENV_MKLDNN = "ARMENIAN_OCR_PADDLE_MKLDNN"
 X86_MACHINES = ("x86_64", "amd64")  # platform.machine(), lowercased
 # The first Paddle release whose oneDNN fails on PP-OCRv6; the fix
-# (PaddlePaddle/Paddle#77430) is in no release yet.
+# (PaddlePaddle/Paddle#77430) is in no release yet, 3.4.0 included.
 ONEDNN_BROKEN_SINCE = (3, 3)
 
 
@@ -68,7 +68,7 @@ def default_enable_mkldnn() -> bool:
 
     On x86 processors oneDNN reads our pages 4-5x faster, for the same text
     (721/721 lines; scripts/bench_paddle.py on GitHub's Windows and Linux
-    runners, Paddle 3.2.2). Paddle 3.3.0 and 3.3.1 reject the PP-OCRv6
+    runners, Paddle 3.2.2). Paddle 3.3.0, 3.3.1 and 3.4.0 reject the PP-OCRv6
     text-detection graph with it ("ConvertPirAttribute2RuntimeAttribute not
     support [pir::ArrayAttribute<pir::DoubleAttribute>]", Paddle issue
     #77340): every region fails and the page comes out empty. Hence Paddle

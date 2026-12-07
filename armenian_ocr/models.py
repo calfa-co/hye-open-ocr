@@ -47,7 +47,10 @@ TESSERACT_VERSION = "v1.0.0"
 TESSDATA_FILE = "hye-calfa-n.traineddata"
 
 PADDLE_REPO = "hye-paddle"
-PADDLE_VERSION = "v1.1.0"
+# v1.1.1: paddle-calfa-small re-exported with Paddle 3.2.2, the Paddle
+# installed on x86 (pyproject.toml); the v1.1.0 export, made with Paddle 3.3,
+# does not load in it. Same weights, same text.
+PADDLE_VERSION = "v1.1.1"
 # Directory of each Paddle model in calfa-co/hye-paddle (one per model since
 # v1.1.0; v1.0.0 had the tiny in inference/).
 PADDLE_MODEL_DIRS = {"tiny": "tiny/inference", "small": "small/inference"}

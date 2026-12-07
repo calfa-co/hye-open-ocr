@@ -54,9 +54,11 @@ paddle = [
     # CPU wheel (GPU users install paddlepaddle-gpu instead).
     "paddleocr>=3.8",
     # x86 (Windows, Linux): 3.2.2, the newest Paddle whose oneDNN runs the
-    # PP-OCRv6 text detection (3.3.0 and 3.3.1 fail, PaddlePaddle/Paddle
-    # #77340); with oneDNN it reads pages 4-5x faster, see
-    # armenian_ocr/recognition/paddle.py. Apple Silicon has no oneDNN.
+    # PP-OCRv6 text detection (3.3.0, 3.3.1 and 3.4.0 fail,
+    # PaddlePaddle/Paddle#77340); with oneDNN it reads pages 4-5x faster, see
+    # armenian_ocr/recognition/paddle.py. Apple Silicon has no oneDNN. Export
+    # the paddle-calfa models with Paddle 3.2.2 too: it could not read
+    # paddle-calfa-small exported with 3.3 (re-exported in hye-paddle v1.1.1).
     "paddlepaddle==3.2.2; platform_machine == 'x86_64' or platform_machine == 'AMD64'",
     "paddlepaddle>=3.2; platform_machine != 'x86_64' and platform_machine != 'AMD64'",
     # PP-DocLayoutV3 runs through PaddleX's layout_analysis predictor, which

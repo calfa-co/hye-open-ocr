@@ -123,10 +123,11 @@ you need:
   (CPU wheel; GPU users install `paddlepaddle-gpu` instead).
   On Windows and Linux PCs (x86) it installs Paddle 3.2.2 and turns on its
   oneDNN acceleration, which reads pages 4 to 5 times faster for the same
-  text. Paddle 3.3.0 and 3.3.1 break oneDNN (every region comes out empty),
-  so it stays off with them; `ARMENIAN_OCR_PADDLE_MKLDNN=0` or `1` forces
-  it off or on. Apple Silicon Macs have no oneDNN: there the text lines are
-  recognised one at a time rather than 6 at a time, about 3.5 times faster.
+  text. Paddle 3.3.0, 3.3.1 and 3.4.0 break oneDNN (every region comes out
+  empty), so it stays off with them; `ARMENIAN_OCR_PADDLE_MKLDNN=0` or `1`
+  forces it off or on. Apple Silicon Macs have no oneDNN: there the text
+  lines are recognised one at a time rather than 6 at a time, about 3.5
+  times faster.
 - **`app`**, the optional web app (FastAPI + uvicorn).
 
 Without uv, pip can install the same versions from `requirements.txt`,
