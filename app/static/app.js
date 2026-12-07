@@ -144,9 +144,12 @@ function selectedLayoutConf() {
   return range ? range.value : "";
 }
 
-// reading-order strategy (paddle card only; the server maps yolo -> xycut)
+// reading-order strategy (inside the selected Paddle layout card; none for
+// the others, which the server reads with the X-Y cut)
 function selectedReadingOrder() {
-  const active = document.querySelector("#reading-order-row .seg-btn.active");
+  const active = document.querySelector(
+    "#layout-cards .opt-card.selected .order-seg .seg-btn.active",
+  );
   return active ? active.dataset.order : "";
 }
 
@@ -462,7 +465,7 @@ function drawRegionOverlay(context, regions, scale) {
     context.strokeStyle = color;
     context.lineWidth = 2;
     context.fillStyle = color + "1a"; // ~10% alpha
-    // a tight layout polygon (PP-DocLayoutV3) hugs skewed/curved blocks;
+    // a tight layout polygon (PP-DocLayoutV3/V4) hugs skewed/curved blocks;
     // fall back to the axis-aligned box when there is none.
     if (region.poly && region.poly.length >= 3) {
       context.beginPath();
@@ -606,16 +609,19 @@ function applyEngineAvailability(engines, layouts) {
     }
   }
   if (layouts) {
-    const available = layouts.paddle && layouts.paddle.available;
-    const card = document.querySelector(
-      '#layout-cards .opt-card:has(input[value="paddle"])'
-    );
-    const input = card && card.querySelector('input[value="paddle"]');
-    if (input) input.disabled = !available;
-    if (card) {
-      card.classList.toggle("disabled", !available);
-      const desc = card.querySelector(".opt-desc");
-      if (desc && !available) desc.textContent = "Install the paddle extra to enable";
+    // PP-DocLayoutV3 (paddle) and PP-DocLayoutV4 (paddle-v4)
+    for (const name of ["paddle", "paddle-v4"]) {
+      const available = layouts[name] && layouts[name].available;
+      const card = document.querySelector(
+        `#layout-cards .opt-card:has(input[value="${name}"])`
+      );
+      const input = card && card.querySelector(`input[value="${name}"]`);
+      if (input) input.disabled = !available;
+      if (card) {
+        card.classList.toggle("disabled", !available);
+        const desc = card.querySelector(".opt-desc");
+        if (desc && !available) desc.textContent = "Install the paddle extra to enable";
+      }
     }
   }
 }
@@ -664,21 +670,10 @@ for (const range of document.querySelectorAll("#layout-cards .conf-range")) {
   });
 }
 
-// reading-order segmented control (paddle card). It lives inside the card's
+// reading-order (Paddle layout cards) and line-detection (Paddle engine
+// cards) segmented controls, one per card. They live inside the card's
 // <label>, so stop the click from re-triggering the radio.
-for (const button of document.querySelectorAll("#reading-order-row .seg-btn")) {
-  button.addEventListener("click", (event) => {
-    event.preventDefault();
-    event.stopPropagation();
-    for (const other of document.querySelectorAll("#reading-order-row .seg-btn")) {
-      other.classList.toggle("active", other === button);
-    }
-  });
-}
-
-// Paddle line-detection presets: one segmented control per Paddle card,
-// also inside a <label>, so the same click handling as above
-for (const group of document.querySelectorAll(".lines-seg")) {
+for (const group of document.querySelectorAll(".order-seg, .lines-seg")) {
   for (const button of group.querySelectorAll(".seg-btn")) {
     button.addEventListener("click", (event) => {
       event.preventDefault();

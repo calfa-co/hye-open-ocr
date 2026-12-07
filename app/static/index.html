@@ -62,7 +62,23 @@
               <span class="tune-label">Confidence <b data-conf-out>0.50</b></span>
               <input type="range" class="conf-range" min="0.05" max="0.9" step="0.05" value="0.50">
               <span class="tune-label">Reading order</span>
-              <span class="seg tune-seg" id="reading-order-row" role="group" aria-label="Reading order">
+              <span class="seg tune-seg order-seg" role="group" aria-label="Reading order">
+                <button type="button" class="seg-btn active" data-order="xycut">X-Y cut</button>
+                <button type="button" class="seg-btn" data-order="native">Native</button>
+              </span>
+            </span>
+          </label>
+          <label class="opt-card">
+            <input type="radio" name="layout" value="paddle-v4">
+            <span class="opt-main">
+              <span class="opt-name">PP-DocLayoutV4</span>
+            </span>
+            <span class="opt-desc">Successor of V3 · quadrilateral regions, for skew &amp; perspective</span>
+            <span class="opt-tune">
+              <span class="tune-label">Confidence <b data-conf-out>0.50</b></span>
+              <input type="range" class="conf-range" min="0.05" max="0.9" step="0.05" value="0.50">
+              <span class="tune-label">Reading order</span>
+              <span class="seg tune-seg order-seg" role="group" aria-label="Reading order">
                 <button type="button" class="seg-btn active" data-order="xycut">X-Y cut</button>
                 <button type="button" class="seg-btn" data-order="native">Native</button>
               </span>
@@ -294,7 +310,7 @@
             <h3>Configuration</h3>
             <ul class="doc-list">
               <li><strong>Confidence</strong> — the layout detector's threshold. Lower it to catch faint / small regions on bad scans; raise it to drop noise.</li>
-              <li><strong>Reading order</strong> — how regions are sequenced: <em>X-Y cut</em> (default) or, with PP-DocLayoutV3, its own <em>Native</em> predicted order.</li>
+              <li><strong>Reading order</strong> — how regions are sequenced: <em>X-Y cut</em> (default) or, with PP-DocLayoutV3 or V4, the model's own <em>Native</em> predicted order.</li>
               <li><strong>Layout: None</strong> — skips region detection: the whole page goes to the recognizer, which finds the lines itself (Paddle text detection, or Tesseract full-page segmentation). Useful when the detectors miss or fragment text; everything on the image is read, and with Paddle columns come out interleaved.</li>
               <li><strong>Detections toggle</strong> — show or hide the region / line overlay drawn on the page.</li>
               <li><strong>Compare detectors</strong> — the button under the panel runs the layout detectors side by side without OCR, to inspect region quality.</li>
@@ -305,11 +321,12 @@
             <h3>Models &amp; sources</h3>
             <ul class="doc-list">
               <li><strong>Layout (third-party, generic)</strong> —
-                <a href="https://huggingface.co/juliozhao/DocLayout-YOLO-DocStructBench" target="_blank" rel="noopener">DocLayout-YOLO</a>
+                <a href="https://huggingface.co/juliozhao/DocLayout-YOLO-DocStructBench" target="_blank" rel="noopener">DocLayout-YOLO</a>,
+                <a href="https://huggingface.co/PaddlePaddle/PP-DocLayoutV3" target="_blank" rel="noopener">PP-DocLayoutV3</a>
                 and
-                <a href="https://huggingface.co/PaddlePaddle/PP-DocLayoutV3_safetensors" target="_blank" rel="noopener">PP-DocLayoutV3</a>:
+                <a href="https://huggingface.co/PaddlePaddle/PP-DocLayoutV4" target="_blank" rel="noopener">PP-DocLayoutV4</a>:
                 generic document-layout detectors, not Armenian-specific.</li>
-              <li><strong>Reading order</strong> — recursive X-Y cut (a projection heuristic drawn from Portmind and updated), or PP-DocLayoutV3's own predicted order.</li>
+              <li><strong>Reading order</strong> — recursive X-Y cut (a projection heuristic drawn from Portmind and updated), or PP-DocLayoutV3/V4's own predicted order.</li>
               <li><strong>Recognition (open, trained by Calfa)</strong>,
                 <code>hye-calfa-n</code> (Tesseract),
                 <a href="https://github.com/calfa-co/hye-paddle" target="_blank" rel="noopener"><code>paddle-calfa-tiny</code></a>
@@ -343,6 +360,9 @@ hyocr scan.pdf -f txt,json,alto,pdf -o out/
 # pick a generic layout detector and an open recognition model
 hyocr page.png --layout paddle --recognizer tesseract
 
+# PP-DocLayoutV4, in its own reading order
+hyocr page.png --layout paddle-v4 --reading-order native --recognizer paddle-tiny
+
 # no region detection: the recognizer finds the lines on the whole page
 hyocr page.jpg --layout none --recognizer paddle-small
 
@@ -359,7 +379,7 @@ hyocr page.png --recognizer paddle-small -f txt,json
 # optional: point at a local copy instead of the auto-download
 export ARMENIAN_OCR_PADDLE_REC_DIR=/path/to/hye-paddle/tiny/inference</code></pre>
             <p class="cli-note">
-              Key options: <code>--layout {yolo,paddle,none}</code>,
+              Key options: <code>--layout {yolo,paddle,paddle-v4,none}</code>,
               <code>--recognizer {tesseract,paddle-tiny,paddle-small}</code>,
               <code>--paddle-lines</code>, <code>--yolo-conf</code>, <code>--region-psm</code>,
               <code>-f/--formats</code>, <code>-o/--output-dir</code>.
