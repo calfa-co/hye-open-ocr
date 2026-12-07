@@ -10,9 +10,10 @@ complementary stages:
 
 - **Layout detection & reading order**, a third-party, generic document-layout
   detector ([DocLayout-YOLO](https://github.com/opendatalab/DocLayout-YOLO) by
-  [opendatalab](https://github.com/opendatalab), or PP-DocLayoutV3) finds text
-  regions, which are then ordered with a recursive X-Y-cut reading-order
-  heuristic drawn from Portmind's armenian-ocr and updated here by Calfa.
+  [opendatalab](https://github.com/opendatalab), PP-DocLayoutV3 or
+  PP-DocLayoutV4) finds text regions, which are then ordered with a recursive
+  X-Y-cut reading-order heuristic drawn from Portmind's armenian-ocr and
+  updated here by Calfa.
 - **Recognition**, open models trained by [Calfa](https://calfa.fr):
   [`hye-calfa-n`](https://github.com/calfa-co/hye-tesseract) (based on
   Tesseract 5, the default and the fastest),
@@ -46,7 +47,7 @@ image ──► LayoutEngine.analyze(image)            ──► regions (readin
 
 | Stage | Options |
 |---|---|
-| Layout | `yolo` (DocLayout-YOLO, fast), `paddle` (PP-DocLayoutV3, tight polygons on skewed/degraded scans) or `none` (no region detection, the whole page is one region); reading order `xycut` (default) or `native` (paddle only) |
+| Layout | `yolo` (DocLayout-YOLO, fast), `paddle` (PP-DocLayoutV3, tight polygons on skewed/degraded scans), `paddle-v4` (PP-DocLayoutV4, its successor, one quadrilateral per region) or `none` (no region detection, the whole page is one region); reading order `xycut` (default) or `native` (`paddle` and `paddle-v4` only) |
 | Recognition | `tesseract` (`hye-calfa-n`, based on Tesseract 5, default, fastest), `paddle-tiny` (`paddle-calfa-tiny`, based on PP-OCRv6-tiny, more accurate, slower) or `paddle-small` (`paddle-calfa-small`, based on PP-OCRv6-small, most accurate, slowest) |
 
 The layout stage only finds regions; line and word segmentation is left to the
@@ -67,7 +68,8 @@ All models are downloaded on first use and cached locally:
 | Model | Default source | Local override |
 |---|---|---|
 | DocLayout-YOLO | public repo [`juliozhao/DocLayout-YOLO-DocStructBench`](https://huggingface.co/juliozhao/DocLayout-YOLO-DocStructBench) | `ARMENIAN_OCR_YOLO_WEIGHTS` (path to a `.pt` file) |
-| PP-DocLayoutV3 | public repo [`PaddlePaddle/PP-DocLayoutV3_safetensors`](https://huggingface.co/PaddlePaddle/PP-DocLayoutV3_safetensors) | `ARMENIAN_OCR_PADDLE_LAYOUT_DIR` (a model directory) |
+| PP-DocLayoutV3 | public repo [`PaddlePaddle/PP-DocLayoutV3`](https://huggingface.co/PaddlePaddle/PP-DocLayoutV3) | `ARMENIAN_OCR_PADDLE_LAYOUT_DIR` (a model directory) |
+| PP-DocLayoutV4 | public repo [`PaddlePaddle/PP-DocLayoutV4`](https://huggingface.co/PaddlePaddle/PP-DocLayoutV4) | `ARMENIAN_OCR_PADDLE_LAYOUT_V4_DIR` (a model directory) |
 | `hye-calfa-n` | public repo [`calfa-co/hye-tesseract`](https://github.com/calfa-co/hye-tesseract) | `ARMENIAN_OCR_TESSDATA_DIR` (a tessdata directory) |
 | `paddle-calfa-tiny`, `paddle-calfa-small` | public repo [`calfa-co/hye-paddle`](https://github.com/calfa-co/hye-paddle) | `ARMENIAN_OCR_PADDLE_REC_DIR` (an inference directory) |
 
@@ -115,8 +117,9 @@ DocLayout-YOLO layout + the `hye-calfa-n` Tesseract recognizer. Add the extras
 you need:
 
 - **`paddle`**, required for `--recognizer paddle-tiny` (`paddle-calfa-tiny`),
-  `--recognizer paddle-small` (`paddle-calfa-small`) and `--layout paddle`
-  (PP-DocLayoutV3). Installs `paddleocr` + `paddlepaddle`
+  `--recognizer paddle-small` (`paddle-calfa-small`), `--layout paddle`
+  (PP-DocLayoutV3) and `--layout paddle-v4` (PP-DocLayoutV4, PaddleOCR 3.8
+  or newer). Installs `paddleocr` + `paddlepaddle`
   (CPU wheel; GPU users install `paddlepaddle-gpu` instead).
   On Windows and Linux PCs (x86) it installs Paddle 3.2.2 and turns on its
   oneDNN acceleration, which reads pages 4 to 5 times faster for the same
@@ -174,7 +177,8 @@ hyocr scans/ --layout paddle --recognizer paddle-tiny -f txt,alto -o ocr/ --jobs
 
 Useful options:
 
-- `--layout {yolo,paddle,none}`, layout detector (required for OCR); `none`
+- `--layout {yolo,paddle,paddle-v4,none}`, layout detector (required for
+  OCR): `paddle` is PP-DocLayoutV3, `paddle-v4` PP-DocLayoutV4; `none`
   skips region detection and OCRs the whole page.
 - `--recognizer {tesseract,paddle-tiny,paddle-small}`, recognition model
   (default: `tesseract`). `paddle` is still accepted as an alias of
@@ -190,7 +194,8 @@ Useful options:
   resolution whatever the setting. The web app offers the same choice
   (*Line detection*) in the Paddle cards.
 - `--reading-order {xycut,native}`, reading-order strategy (`native` is
-  PP-DocLayoutV3's own order and applies to `--layout paddle` only).
+  the PP-DocLayout model's own order and applies to `--layout paddle` and
+  `paddle-v4` only).
 - `-f, --formats txt,json,alto,pdf`, output formats (default: `txt,json`).
 - `-o, --output-dir`, output directory (default: current directory).
 - `--yolo-conf 0.2`, DocLayout-YOLO confidence threshold. Lower it to recover
@@ -286,7 +291,8 @@ uv run --extra dev pytest   # unit tests (no models needed)
 - **Reading order**, recursive X-Y-cut heuristic drawn from Portmind's
   armenian-ocr and updated here.
 - **Layout detection**, [DocLayout-YOLO](https://github.com/opendatalab/DocLayout-YOLO)
-  by [opendatalab](https://github.com/opendatalab); PP-DocLayoutV3 by PaddlePaddle.
+  by [opendatalab](https://github.com/opendatalab); PP-DocLayoutV3 and
+  PP-DocLayoutV4 by PaddlePaddle.
 - **Recognition**, [`hye-calfa-n`](https://github.com/calfa-co/hye-tesseract)
   (Tesseract 5), [`paddle-calfa-tiny`](https://github.com/calfa-co/hye-paddle)
   (PP-OCRv6-tiny) and [`paddle-calfa-small`](https://github.com/calfa-co/hye-paddle)
