@@ -1,0 +1,78 @@
+# Temporary: checks hyocr with the hye-paddle v1.1.1 models on GitHub's
+# Windows, Linux and macOS runners, on synthetic pages: each layout (yolo,
+# paddle, paddle-v4, none) with paddle-calfa-tiny and -small, oneDNN as by
+# default (on with Paddle 3.2.2 on x86; Apple Silicon has none). On x86, the
+# same with oneDNN off, whose texts the others are compared with, then
+# paddle-tiny with Paddle 3.3.1, which keeps oneDNN off. A failed run or an
+# empty page fails the job. The results end up in the run's summary page.
+name: check-platforms
+
+on:
+  push:
+    branches: [check-platforms]
+  workflow_dispatch:
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: "1"
+      RECOGNIZERS: paddle-tiny paddle-small
+      LAYOUTS: yolo paddle paddle-v4 none
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq libgl1
+          fi
+          python -m pip install --upgrade uv
+          uv sync --locked --extra paddle --python 3.12
+          uv run --no-sync python scripts/check_platform.py setup --check
+
+      - name: Test pages
+        run: uv run --no-sync python scripts/make_test_pages.py pages --pages 2
+
+      - name: hyocr, oneDNN as by default
+        run: bash scripts/check_platform.sh default
+
+      - name: hyocr, oneDNN off
+        if: ${{ !cancelled() && runner.os != 'macOS' }}
+        env:
+          ARMENIAN_OCR_PADDLE_MKLDNN: "0"
+        run: bash scripts/check_platform.sh off
+
+      - name: hyocr, Paddle 3.3.1
+        if: ${{ !cancelled() && runner.os != 'macOS' }}
+        continue-on-error: true
+        env:
+          RECOGNIZERS: paddle-tiny
+        run: >
+          bash scripts/check_platform.sh paddle331
+          --with paddlepaddle==3.3.1
+
+      - name: Results
+        if: ${{ !cancelled() }}
+        run: uv run --no-sync python scripts/check_platform.py results
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: check-${{ matrix.os }}
+          path: |
+            setup-*.txt
+            reports/
+            out/
