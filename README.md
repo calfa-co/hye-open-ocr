@@ -1,5 +1,9 @@
 # Armenian OCR
 
+[![ACoPPer leaderboard, December 2026: paddle-calfa-small 1st, paddle-calfa-tiny 3rd](https://img.shields.io/badge/ACoPPer_leaderboard%2C_December_2026-paddle--calfa--small_%231_%C2%B7_paddle--calfa--tiny_%233-brightgreen)](https://huggingface.co/spaces/RLALT/ACoPPer-Leaderboard)
+[![ACoPDoc leaderboard, December 2026: paddle-calfa-small 1st, paddle-calfa-tiny 3rd](https://img.shields.io/badge/ACoPDoc_leaderboard%2C_December_2026-paddle--calfa--small_%231_%C2%B7_paddle--calfa--tiny_%233-brightgreen)](https://huggingface.co/spaces/RLALT/ACoPDoc-Leaderboard)
+![On GPU, prefer paddle-calfa-small](https://img.shields.io/badge/GPU-prefer_paddle--calfa--small-red)
+
 An **open** OCR pipeline for **printed Armenian documents** (Classical, Western
 and Eastern), maintained by [Calfa](https://calfa.fr). This open release is
 designed for a wide variety of documents. For handwritten and complex documents,
@@ -72,8 +76,6 @@ All models are downloaded on first use and cached locally:
 | PP-DocLayoutV4 | public repo [`PaddlePaddle/PP-DocLayoutV4`](https://huggingface.co/PaddlePaddle/PP-DocLayoutV4) | `ARMENIAN_OCR_PADDLE_LAYOUT_V4_DIR` (a model directory) |
 | `hye-calfa-n` | public repo [`calfa-co/hye-tesseract`](https://github.com/calfa-co/hye-tesseract) | `ARMENIAN_OCR_TESSDATA_DIR` (a tessdata directory) |
 | `paddle-calfa-tiny`, `paddle-calfa-small` | public repo [`calfa-co/hye-paddle`](https://github.com/calfa-co/hye-paddle) | `ARMENIAN_OCR_PADDLE_REC_DIR` (an inference directory) |
-
-
 
 The recognition models are also usable **standalone**, outside this pipeline,
 directly in their own ecosystem, `hye-calfa-n` as a Tesseract 5 traineddata
@@ -246,6 +248,20 @@ for item in collect_inputs(["scans/"], "ocr/"):
     if not item.done(formats):
         result = ocr_file(pipeline, item, formats, dpi=300)
         print(item.path, result.error or f"{result.pages} pages")
+```
+
+Other models, e.g. PP-DocLayoutV4 regions (the equivalent of
+`--layout paddle-v4`) read with `paddle-calfa-small`:
+
+```python
+from armenian_ocr import OcrPipeline
+from armenian_ocr.layout_paddle import PaddleDocLayoutEngine
+from armenian_ocr.recognition.paddle import PaddleRecognizer
+
+pipeline = OcrPipeline(
+    layout_engine=PaddleDocLayoutEngine(model_name="PP-DocLayoutV4"),
+    recognizer=PaddleRecognizer(model="small"),
+)
 ```
 
 Without region detection (the equivalent of `--layout none`), e.g. with
