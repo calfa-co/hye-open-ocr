@@ -59,7 +59,7 @@ ENV_STOCK_REC_NAME = "ARMENIAN_OCR_PADDLE_STOCK_REC"
 ENV_MKLDNN = "ARMENIAN_OCR_PADDLE_MKLDNN"
 X86_MACHINES = ("x86_64", "amd64")  # platform.machine(), lowercased
 # The first Paddle release whose oneDNN fails on PP-OCRv6; the fix
-# (PaddlePaddle/Paddle#77430) is in no release yet.
+# (PaddlePaddle/Paddle#77430) is in no release yet, 3.4.0 included.
 ONEDNN_BROKEN_SINCE = (3, 3)
 
 
@@ -68,7 +68,7 @@ def default_enable_mkldnn() -> bool:
 
     On x86 processors oneDNN reads our pages 4-5x faster, for the same text
     (721/721 lines; scripts/bench_paddle.py on GitHub's Windows and Linux
-    runners, Paddle 3.2.2). Paddle 3.3.0 and 3.3.1 reject the PP-OCRv6
+    runners, Paddle 3.2.2). Paddle 3.3.0, 3.3.1 and 3.4.0 reject the PP-OCRv6
     text-detection graph with it ("ConvertPirAttribute2RuntimeAttribute not
     support [pir::ArrayAttribute<pir::DoubleAttribute>]", Paddle issue
     #77340): every region fails and the page comes out empty. Hence Paddle
@@ -91,6 +91,30 @@ def installed_paddle_version() -> Optional[Tuple[int, int]]:
         return None
     match = re.match(r"(\d+)\.(\d+)", version)
     return (int(match[1]), int(match[2])) if match else None
+
+
+def onednn_status() -> str:
+    """The line hyocr prints at start with a paddle recognizer: the Paddle
+    version, whether PaddleRecognizer uses oneDNN, and why."""
+    try:
+        paddle = f"Paddle {metadata.version('paddlepaddle')}"
+    except metadata.PackageNotFoundError:
+        paddle = "Paddle"
+    forced = os.environ.get(ENV_MKLDNN, "").strip()
+    if forced:
+        state = "on" if _env_flag(ENV_MKLDNN, False) else "off"
+        return f"{paddle}, oneDNN {state} ({ENV_MKLDNN}={forced})"
+    if platform.machine().lower() not in X86_MACHINES:
+        return f"{paddle}, no oneDNN on this processor ({platform.machine()})"
+    if default_enable_mkldnn():
+        return f"{paddle}, oneDNN on ({ENV_MKLDNN}=0 turns it off)"
+    if installed_paddle_version() is None:
+        return f"{paddle}, oneDNN off"
+    broken = ".".join(str(part) for part in ONEDNN_BROKEN_SINCE)
+    return (
+        f"{paddle}, oneDNN off (it fails with Paddle {broken} and newer; "
+        "Paddle 3.2.2 runs it)"
+    )
 
 
 def default_rec_batch_size() -> Optional[int]:

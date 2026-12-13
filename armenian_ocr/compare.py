@@ -8,7 +8,7 @@ candidate carries its ordered regions (for a canvas overlay in the app / JSON)
 and, optionally, a rendered overlay image (for the CLI).
 
 `native` reading order is only meaningful for a detector that emits regions in
-its own order (PP-DocLayoutV3), so it is skipped for YOLO. A detector that
+its own order (PP-DocLayoutV3/V4), so it is skipped for YOLO. A detector that
 cannot be built (e.g. paddle not installed) yields a single candidate carrying
 the error instead of raising, so a partial comparison still succeeds.
 """
@@ -25,10 +25,12 @@ from armenian_ocr.types import Region
 from armenian_ocr.visualize import draw_regions
 
 # Reading orders that make sense per detector. YOLO has no native order, so
-# only the X-Y cut applies; PP-DocLayoutV3 also offers its own (native) order.
+# only the X-Y cut applies; PP-DocLayoutV3 (paddle) and PP-DocLayoutV4
+# (paddle-v4) also offer their own (native) order.
 DETECTOR_ORDERS: Dict[str, Sequence[str]] = {
     "yolo": ("xycut",),
     "paddle": ("xycut", "native"),
+    "paddle-v4": ("xycut", "native"),
 }
 
 
@@ -84,10 +86,13 @@ def _build_detector(name: str, device: str = "cpu", *, conf: Optional[float] = N
         if conf is not None:
             kwargs["conf"] = conf
         return YoloLayoutEngine(**kwargs)
-    if name == "paddle":
-        from armenian_ocr.layout_paddle import PaddleDocLayoutDetector
+    if name in ("paddle", "paddle-v4"):
+        from armenian_ocr.layout_paddle import (
+            LAYOUT_MODELS,
+            PaddleDocLayoutDetector,
+        )
 
-        kwargs = {"device": device}
+        kwargs = {"device": device, "model_name": LAYOUT_MODELS[name]}
         if conf is not None:
             kwargs["conf"] = conf
         return PaddleDocLayoutDetector(**kwargs)
@@ -96,7 +101,7 @@ def _build_detector(name: str, device: str = "cpu", *, conf: Optional[float] = N
 
 def compare_layouts(
     image: np.ndarray,
-    detectors: Sequence[str] = ("yolo", "paddle"),
+    detectors: Sequence[str] = ("yolo", "paddle", "paddle-v4"),
     orders: Sequence[str] = ("xycut", "native"),
     *,
     device: str = "cpu",

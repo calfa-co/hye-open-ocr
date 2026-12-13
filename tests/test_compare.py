@@ -1,8 +1,9 @@
 """OCR-free layout comparison — fake detectors, no models.
 
-Covers the candidate set (native only pairs with paddle), that `native`
-preserves the detector's own order while `xycut` reorders, the graceful
-error candidate when a detector cannot run, and the JSON serialisation.
+Covers the candidate set (native only pairs with paddle and paddle-v4), that
+`native` preserves the detector's own order while `xycut` reorders, the
+graceful error candidate when a detector cannot run, and the JSON
+serialisation.
 """
 
 import numpy as np
@@ -50,6 +51,42 @@ def test_candidate_set_and_native_only_for_paddle():
     yolo_xycut = next(c for c in candidates if c.name == "yolo.xycut")
     tops = [r.box[1] for r in yolo_xycut.regions]
     assert tops == sorted(tops)  # xycut reordered top-to-bottom
+
+
+def test_paddle_v4_gets_both_orders():
+    image = np.zeros((1000, 1000, 3), dtype=np.uint8)
+    regions = [Region(box=(0, 300, 100, 400)), Region(box=(0, 0, 100, 100))]
+    candidates = compare_layouts(
+        image,
+        detectors=("yolo", "paddle-v4"),
+        orders=("xycut", "native"),
+        instances={
+            "yolo": FakeDetector(regions),
+            "paddle-v4": FakeDetector(regions),
+        },
+    )
+    assert [c.name for c in candidates] == [
+        "yolo.xycut",
+        "paddle-v4.xycut",
+        "paddle-v4.native",
+    ]
+
+
+def test_build_detector_paddle_v4_loads_v4(monkeypatch):
+    import sys
+    import types
+
+    from armenian_ocr import compare
+
+    created = {}
+    paddlex = types.ModuleType("paddlex")
+    paddlex.create_model = lambda **kwargs: created.update(kwargs)
+    monkeypatch.setitem(sys.modules, "paddlex", paddlex)
+
+    compare._build_detector("paddle-v4", conf=0.3)
+    assert created["model_name"] == "PP-DocLayoutV4"
+    compare._build_detector("paddle")
+    assert created["model_name"] == "PP-DocLayoutV3"
 
 
 def test_unavailable_detector_yields_error_candidate():

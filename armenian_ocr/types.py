@@ -73,7 +73,7 @@ class Paragraph:
     lines: List[Line] = field(default_factory=list)
     label: str = "text"  # layout class (e.g. from the detector)
     # tight layout polygon (page coords) when the detector emits one
-    # (PP-DocLayoutV3); None when the region is a plain axis-aligned box.
+    # (PP-DocLayoutV3/V4); None when the region is a plain axis-aligned box.
     poly: Optional[List[List[int]]] = None
 
     def to_dict(self) -> Dict[str, Any]:
@@ -131,9 +131,10 @@ class Region:
     box: Box
     label: str = "text"
     lines: Optional[List[Box]] = None
-    # tight multi-point layout polygon in page coords (e.g. PP-DocLayoutV3),
-    # hugging skewed/curved blocks; None when the region is a plain box. The
-    # axis-aligned `box` is always kept for consumers that need a rectangle.
+    # tight multi-point layout polygon in page coords (e.g. PP-DocLayoutV3,
+    # or the quad of PP-DocLayoutV4), hugging skewed/curved blocks; None when
+    # the region is a plain box. The axis-aligned `box` is always kept for
+    # consumers that need a rectangle.
     poly: Optional[List[List[int]]] = None
     # detector confidence in [0, 1] when available (used for a client-side
     # confidence preview); None when the detector does not expose a score.

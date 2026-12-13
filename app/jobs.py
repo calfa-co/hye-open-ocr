@@ -29,7 +29,7 @@ class Job:
     layout: Optional[str] = None  # None -> service default (config.LAYOUT_ENGINE)
     mode: str = "ocr"  # ocr | compare (OCR-free layout comparison)
     conf: Optional[float] = None  # layout detector confidence override
-    reading_order: Optional[str] = None  # xycut | native (paddle only) override
+    reading_order: Optional[str] = None  # xycut | native (paddle, paddle-v4)
     region_psm: Optional[int] = None  # Tesseract block segmentation override
     paddle_lines: Optional[int] = None  # Paddle line-detection resolution (px)
     status: str = "queued"  # queued | processing | done | error

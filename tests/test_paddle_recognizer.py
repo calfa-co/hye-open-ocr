@@ -231,6 +231,45 @@ def test_onednn_environment_and_argument_override_the_default(
 
 
 @pytest.mark.parametrize(
+    "machine, version, environment, expected",
+    [
+        ("x86_64", "3.2.2", None, "oneDNN on (ARMENIAN_OCR_PADDLE_MKLDNN=0"),
+        ("AMD64", "3.2.2", "0", "oneDNN off (ARMENIAN_OCR_PADDLE_MKLDNN=0)"),
+        ("x86_64", "3.3.1", None, "oneDNN off (it fails with Paddle 3.3"),
+        ("x86_64", "3.4.0", "1", "oneDNN on (ARMENIAN_OCR_PADDLE_MKLDNN=1)"),
+        ("arm64", "3.3.1", None, "no oneDNN on this processor (arm64)"),
+        ("x86_64", None, None, "oneDNN off"),
+    ],
+)
+def test_onednn_status_says_what_the_recognizer_does(
+    monkeypatch, machine, version, environment, expected
+):
+    from importlib import metadata
+
+    from armenian_ocr.recognition import paddle as module
+
+    def installed(name):
+        if version is None:
+            raise metadata.PackageNotFoundError(name)
+        return version
+
+    monkeypatch.setattr(
+        module, "platform", types.SimpleNamespace(machine=lambda: machine)
+    )
+    monkeypatch.setattr(metadata, "version", installed)
+    if environment is None:
+        monkeypatch.delenv("ARMENIAN_OCR_PADDLE_MKLDNN", raising=False)
+    else:
+        monkeypatch.setenv("ARMENIAN_OCR_PADDLE_MKLDNN", environment)
+    status = module.onednn_status()
+    assert status.startswith(f"Paddle {version}, " if version else "Paddle, ")
+    assert expected in status
+    # the same decision as PaddleRecognizer's
+    used = module._env_flag(module.ENV_MKLDNN, module.default_enable_mkldnn())
+    assert (", oneDNN on" in status) is used
+
+
+@pytest.mark.parametrize(
     "system, machine, expected",
     [
         ("darwin", "arm64", 1),  # measured 3.6x faster than PaddleOCR's 6

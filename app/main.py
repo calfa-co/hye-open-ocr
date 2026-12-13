@@ -92,11 +92,11 @@ def _parse_paddle_lines(raw: str):
 
 def _parse_reading_order(raw: str, layout):
     """Optional reading-order override. `native` only applies to the paddle
-    layout; anything else falls back to the X-Y cut (returns None → service
+    layouts; anything else falls back to the X-Y cut (returns None → service
     default)."""
     raw = (raw or "").strip().lower()
     if raw == "native":
-        return "native" if layout == "paddle" else "xycut"
+        return "native" if layout in ocr_service.PADDLE_LAYOUTS else "xycut"
     if raw == "xycut":
         return "xycut"
     return None

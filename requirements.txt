@@ -346,13 +346,13 @@ packaging==26.4
     #   paddlex
     #   pytesseract
     #   transformers
-paddleocr==3.7.0
+paddleocr==3.8.0
     # via hye-open-ocr
 paddlepaddle==3.2.2 ; platform_machine == 'AMD64' or platform_machine == 'x86_64'
     # via hye-open-ocr
 paddlepaddle==3.3.1 ; platform_machine != 'AMD64' and platform_machine != 'x86_64'
     # via hye-open-ocr
-paddlex==3.7.2
+paddlex==3.8.0
     # via paddleocr
 pandas==2.3.3 ; python_full_version < '3.11'
     # via

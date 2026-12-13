@@ -24,11 +24,13 @@ DEFAULT_RECOGNIZER = "tesseract"
 # former names, still accepted ("paddle" was paddle-calfa-tiny)
 RECOGNIZER_ALIASES = {"paddle": "paddle-tiny"}
 
-# Layout (region) detectors. Both are region-level; the comparison flow runs
+# Layout (region) detectors: DocLayout-YOLO, PP-DocLayoutV3 (paddle) and
+# PP-DocLayoutV4 (paddle-v4). All are region-level; the comparison flow runs
 # them side by side. The OCR flow uses one layout (config.LAYOUT_ENGINE or the
 # per-job choice), which can also be `none`: no region detection, the whole
 # page is one region and the recognizer segments the lines itself.
-DETECTORS = ("yolo", "paddle")
+PADDLE_LAYOUTS = ("paddle", "paddle-v4")
+DETECTORS = ("yolo",) + PADDLE_LAYOUTS
 LAYOUTS = DETECTORS + ("none",)
 DEFAULT_LAYOUT = (
     config.LAYOUT_ENGINE if config.LAYOUT_ENGINE in LAYOUTS else "yolo"
@@ -69,9 +71,9 @@ def _reading_order_for(layout: str, override=None) -> str:
 
     Uses ``override`` when the caller (a per-job request) supplies one, else the
     deploy-time ``config.READING_ORDER``. ``native`` is only meaningful for
-    paddle; anything else falls back to the X-Y cut."""
+    the paddle layouts; anything else falls back to the X-Y cut."""
     order = (override or config.READING_ORDER or "xycut").strip().lower()
-    if layout == "paddle" and order in ("xycut", "native"):
+    if layout in PADDLE_LAYOUTS and order in ("xycut", "native"):
         return order
     return "xycut"
 
@@ -83,10 +85,16 @@ def _build_layout_engine(layout: str, reading_order: str, conf=None):
 
         return FullPageLayoutEngine()
 
-    if layout == "paddle":
-        from armenian_ocr.layout_paddle import PaddleDocLayoutEngine
+    if layout in PADDLE_LAYOUTS:
+        from armenian_ocr.layout_paddle import (
+            LAYOUT_MODELS,
+            PaddleDocLayoutEngine,
+        )
 
-        kwargs = {"reading_order": reading_order}
+        kwargs = {
+            "model_name": LAYOUT_MODELS[layout],
+            "reading_order": reading_order,
+        }
         if conf is not None:
             kwargs["conf"] = conf
         return PaddleDocLayoutEngine(**kwargs)
@@ -115,10 +123,15 @@ def _get_detector(layout: str):
     under _lock). May raise RuntimeError if a backend is missing."""
     detector = _detectors.get(layout)
     if detector is None:
-        if layout == "paddle":
-            from armenian_ocr.layout_paddle import PaddleDocLayoutDetector
+        if layout in PADDLE_LAYOUTS:
+            from armenian_ocr.layout_paddle import (
+                LAYOUT_MODELS,
+                PaddleDocLayoutDetector,
+            )
 
-            detector = PaddleDocLayoutDetector()
+            detector = PaddleDocLayoutDetector(
+                model_name=LAYOUT_MODELS[layout]
+            )
         else:
             from armenian_ocr.layout_yolo import YoloLayoutEngine
 
@@ -256,9 +269,8 @@ def layout_available(layout: str) -> bool:
 
     if layout == "none":
         return True  # no model, no backend
-    if layout == "paddle":
-        # PP-DocLayoutV3 runs through PaddleX's layout_analysis predictor,
-        # which loads the model via transformers (torch).
+    if layout in PADDLE_LAYOUTS:
+        # PP-DocLayoutV3/V4 run through PaddleX's layout_analysis predictor.
         return all(
             importlib.util.find_spec(pkg) is not None
             for pkg in ("paddlex", "transformers")
