@@ -539,6 +539,10 @@ def main(argv=None) -> int:
             "runs in one",
             file=sys.stderr,
         )
+    if args.recognizer in ("paddle-tiny", "paddle-small"):
+        from armenian_ocr.recognition.paddle import onednn_status
+
+        print(onednn_status())
 
     try:
         if jobs > 1:

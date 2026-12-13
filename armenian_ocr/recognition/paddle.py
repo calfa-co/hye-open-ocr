@@ -93,6 +93,30 @@ def installed_paddle_version() -> Optional[Tuple[int, int]]:
     return (int(match[1]), int(match[2])) if match else None
 
 
+def onednn_status() -> str:
+    """The line hyocr prints at start with a paddle recognizer: the Paddle
+    version, whether PaddleRecognizer uses oneDNN, and why."""
+    try:
+        paddle = f"Paddle {metadata.version('paddlepaddle')}"
+    except metadata.PackageNotFoundError:
+        paddle = "Paddle"
+    forced = os.environ.get(ENV_MKLDNN, "").strip()
+    if forced:
+        state = "on" if _env_flag(ENV_MKLDNN, False) else "off"
+        return f"{paddle}, oneDNN {state} ({ENV_MKLDNN}={forced})"
+    if platform.machine().lower() not in X86_MACHINES:
+        return f"{paddle}, no oneDNN on this processor ({platform.machine()})"
+    if default_enable_mkldnn():
+        return f"{paddle}, oneDNN on ({ENV_MKLDNN}=0 turns it off)"
+    if installed_paddle_version() is None:
+        return f"{paddle}, oneDNN off"
+    broken = ".".join(str(part) for part in ONEDNN_BROKEN_SINCE)
+    return (
+        f"{paddle}, oneDNN off (it fails with Paddle {broken} and newer; "
+        "Paddle 3.2.2 runs it)"
+    )
+
+
 def default_rec_batch_size() -> Optional[int]:
     """How many text lines the recognition model reads at once by default.
 
