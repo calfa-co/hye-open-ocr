@@ -1,8 +1,8 @@
 # Armenian OCR
 
-[![ACoPPer leaderboard, December 2026: paddle-calfa-small 1st, paddle-calfa-tiny 3rd](https://img.shields.io/badge/ACoPPer_leaderboard%2C_December_2026-paddle--calfa--small_%231_%C2%B7_paddle--calfa--tiny_%233-brightgreen)](https://huggingface.co/spaces/RLALT/ACoPPer-Leaderboard)
-[![ACoPDoc leaderboard, December 2026: paddle-calfa-small 1st, paddle-calfa-tiny 3rd](https://img.shields.io/badge/ACoPDoc_leaderboard%2C_December_2026-paddle--calfa--small_%231_%C2%B7_paddle--calfa--tiny_%233-brightgreen)](https://huggingface.co/spaces/RLALT/ACoPDoc-Leaderboard)
-![On GPU, prefer paddle-calfa-small](https://img.shields.io/badge/GPU-prefer_paddle--calfa--small-red)
+[![ACoPPer leaderboard, December 2026: paddle-calfa-small 1st, paddle-calfa-tiny 3rd](https://img.shields.io/badge/ACoPPer-%231_small_%C2%B7_%233_tiny-ffd21e?style=flat-square&logo=huggingface "ACoPPer leaderboard, December 2026")](https://huggingface.co/spaces/RLALT/ACoPPer-Leaderboard)
+[![ACoPDoc leaderboard, December 2026: paddle-calfa-small 1st, paddle-calfa-tiny 3rd](https://img.shields.io/badge/ACoPDoc-%231_small_%C2%B7_%233_tiny-ffd21e?style=flat-square&logo=huggingface "ACoPDoc leaderboard, December 2026")](https://huggingface.co/spaces/RLALT/ACoPDoc-Leaderboard)
+![On GPU, prefer paddle-calfa-small](https://img.shields.io/badge/GPU-prefer_small-d73a49?style=flat-square "On GPU, prefer paddle-calfa-small")
 
 An **open** OCR pipeline for **printed Armenian documents** (Classical, Western
 and Eastern), maintained by [Calfa](https://calfa.fr). This open release is
